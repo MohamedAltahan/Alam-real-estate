@@ -10,6 +10,12 @@ class ClientStage extends Model
 {
     use HasTranslations;
 
+    /** «طلب جديد»: حالة العميل الافتراضية */
+    public const KEY_NEW = 'new';
+
+    /** «معاينة العقار»: يصلها العميل تلقائياً عند إضافة معاينة له (للأمام فقط) */
+    public const KEY_VIEWING = 'viewing';
+
     /** «ربح»: يُختار معه العقار الذي أُغلقت عليه الصفقة */
     public const KEY_WON = 'closed_won';
 

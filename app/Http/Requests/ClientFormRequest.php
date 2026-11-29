@@ -63,6 +63,8 @@ abstract class ClientFormRequest extends FormRequest
             'household_size' => ['nullable', 'integer', 'min:1', 'max:100'],
             'workplace' => ['nullable', 'string', 'max:255'],
             'stage_id' => ['nullable', 'exists:client_stages,id'],
+            // «ربح»: العقار الذي أُغلقت عليه الصفقة من معاينات العميل (يتحقق منه ClientService)
+            'won_property_id' => ['nullable', 'integer'],
             'agent_id' => ['nullable', 'exists:users,id'],
             'source_id' => ['nullable', 'exists:marketing_sources,id'],
             'notes' => ['nullable', 'string', 'max:5000'],
@@ -142,6 +144,7 @@ abstract class ClientFormRequest extends FormRequest
             'household_size' => 'عدد الأفراد',
             'workplace' => 'مكان العمل',
             'stage_id' => 'الحالة',
+            'won_property_id' => 'العقار',
             'agent_id' => 'مندوب المبيعات',
             'source_id' => 'مصدر العميل',
             'notes' => 'الملاحظات',

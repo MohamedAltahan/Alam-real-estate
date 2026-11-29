@@ -103,5 +103,15 @@ withAlpine((Alpine) => {
             ...opts,
         }),
         lookupUrl: opts.lookupUrl ?? '',
+
+        // عقارات الأسطر تصل لاختيار «ربح» في نفس الفورم (stagePicker)
+        init() {
+            this.$watch('rows', () => this.announce());
+            this.announce();
+        },
+
+        announce() {
+            this.$dispatch('viewing-rows', this.rows.map(({ property_id, property_label }) => ({ property_id, property_label })));
+        },
     }));
 });

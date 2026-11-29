@@ -47,4 +47,67 @@ withAlpine((Alpine) => {
             this.$nextTick(() => this.$refs.form.requestSubmit());
         },
     }));
+
+    /**
+     * اختيار الحالة داخل فورم العميل وتسجيل التواصل — نفس قواعد قائمة الحالة:
+     * التغيير إلى «ربح» يُظهر اختيار العقار من المعاينات، و«خسارة» تنبيهاً بأن كلها ستصبح «غير مهتم».
+     * العقارات ثابتة (تسجيل التواصل) أو تأتي من أسطر المعاينات في الفورم عبر حدث viewing-rows.
+     *
+     * الاستخدام: <section x-data="stagePicker({ current, selected, keys, won, lost, properties?, wonProperty? })"
+     *                     @viewing-rows="setRows($event.detail)">
+     */
+    Alpine.data('stagePicker', (opts = {}) => ({
+        current: String(opts.current ?? ''),
+        stageId: String(opts.selected ?? opts.current ?? ''),
+        keys: opts.keys ?? {},               // { stageId: key }
+        properties: opts.properties ?? [],   // [{ id, label }]
+        wonProperty: String(opts.wonProperty ?? ''),
+
+        init() {
+            this.autoPick();
+        },
+
+        get key() {
+            return this.keys[this.stageId] ?? null;
+        },
+
+        get changed() {
+            return this.stageId !== '' && this.stageId !== this.current;
+        },
+
+        get pickingWon() {
+            return this.changed && this.key === opts.won && this.properties.length > 0;
+        },
+
+        get warningLost() {
+            return this.changed && this.key === opts.lost && this.properties.length > 0;
+        },
+
+        setRows(rows) {
+            const seen = new Map();
+
+            (rows ?? []).forEach((row) => {
+                const id = String(row.property_id ?? '');
+
+                if (id && ! seen.has(id)) {
+                    seen.set(id, { id, label: row.property_label || id });
+                }
+            });
+
+            this.properties = [...seen.values()];
+
+            if (this.wonProperty && ! seen.has(this.wonProperty)) {
+                this.wonProperty = '';
+            }
+
+            this.autoPick();
+        },
+
+        // عقار واحد فقط ⇒ هو عقار الربح
+        autoPick() {
+            if (! this.wonProperty && this.properties.length === 1) {
+                this.wonProperty = this.properties[0].id;
+            }
+        },
+    }));
 });

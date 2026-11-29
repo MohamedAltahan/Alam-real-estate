@@ -18,6 +18,7 @@ class LogInteractionRequest extends FormRequest
             'type' => ['required', Rule::in(['call', 'meeting', 'whatsapp', 'email'])],
             'notes' => ['nullable', 'string'],
             'stage_id' => ['nullable', 'exists:client_stages,id'],
+            'won_property_id' => ['nullable', 'integer'],
             'occurred_at' => ['nullable', 'date'],
         ];
     }
@@ -28,6 +29,7 @@ class LogInteractionRequest extends FormRequest
             'type' => 'نوع التواصل',
             'notes' => 'الملاحظات',
             'stage_id' => 'المرحلة',
+            'won_property_id' => 'العقار',
         ];
     }
 }

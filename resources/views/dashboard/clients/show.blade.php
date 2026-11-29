@@ -165,11 +165,34 @@
             <section class="rounded-card bg-white border border-gray-100 shadow-sm p-6">
                 <h3 class="font-bold text-ink mb-4">سجل التواصل <span class="text-gray-400 font-normal text-sm">({{ $client->interactions->count() }})</span></h3>
                 @can('clients.edit')
-                    <form method="POST" action="{{ route('dashboard.clients.interactions.store', $client) }}" class="rounded-field bg-gray-50 border border-gray-100 p-4 mb-5">
+                    @php
+                        // تغيير الحالة مع التواصل بنفس قواعد قائمة الحالة: «ربح» يختار العقار من معاينات العميل
+                        $interactionStage = [
+                            'current' => (string) ($client->stage_id ?? ''),
+                            'selected' => '',
+                            'keys' => $stages->mapWithKeys(fn ($s) => [(string) $s->id => $s->key]),
+                            'won' => \App\Models\ClientStage::KEY_WON,
+                            'lost' => \App\Models\ClientStage::KEY_LOST,
+                            'properties' => $client->viewings->filter(fn ($v) => $v->property)->unique('property_id')->map(fn ($v) => [
+                                'id' => (string) $v->property_id,
+                                'label' => trim($v->property->reference_code.' — '.$v->property->title, ' —'),
+                            ])->values(),
+                        ];
+                    @endphp
+                    <form method="POST" action="{{ route('dashboard.clients.interactions.store', $client) }}" x-data="stagePicker(@js($interactionStage))" class="rounded-field bg-gray-50 border border-gray-100 p-4 mb-5">
                         @csrf
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                             <div><label class="block text-xs font-medium text-gray-600 mb-1">نوع التواصل</label><select name="type" class="w-full rounded-field border border-gray-200 bg-white px-3 py-2 text-sm">@foreach (['call', 'meeting', 'whatsapp', 'email'] as $key)<option value="{{ $key }}">{{ $typeMeta[$key]['label'] }}</option>@endforeach</select></div>
-                            <div><label class="block text-xs font-medium text-gray-600 mb-1">غيّر الحالة إلى</label><select name="stage_id" class="w-full rounded-field border border-gray-200 bg-white px-3 py-2 text-sm"><option value="">— بدون تغيير —</option>@foreach ($stages as $stage)<option value="{{ $stage->id }}">{{ $stage->name }}</option>@endforeach</select></div>
+                            <div><label class="block text-xs font-medium text-gray-600 mb-1">غيّر الحالة إلى</label><select name="stage_id" x-model="stageId" class="w-full rounded-field border border-gray-200 bg-white px-3 py-2 text-sm"><option value="">— بدون تغيير —</option>@foreach ($stages as $stage)<option value="{{ $stage->id }}">{{ $stage->name }}</option>@endforeach</select></div>
+                            <div x-show="pickingWon" x-cloak class="sm:col-span-2">
+                                <label class="block text-xs font-medium text-gray-600 mb-1">تم الربح على أي عقار؟ <span class="text-danger">*</span></label>
+                                <select name="won_property_id" x-model="wonProperty" :disabled="! pickingWon" :required="pickingWon" class="w-full rounded-field border border-gray-200 bg-white px-3 py-2 text-sm">
+                                    <option value="">— اختر العقار —</option>
+                                    <template x-for="p in properties" :key="p.id"><option :value="p.id" x-text="p.label" :selected="p.id === wonProperty"></option></template>
+                                </select>
+                                <p class="mt-1 text-[11px] text-gray-400">نتيجته تصبح «ربح» وباقي العقارات «غير مهتم».</p>
+                            </div>
+                            <p x-show="warningLost" x-cloak class="sm:col-span-2 rounded-field border border-danger/20 bg-danger/5 px-3 py-2 text-xs text-danger">كل العقارات المعاينة ستصبح «غير مهتم».</p>
                         </div>
                         <textarea name="notes" rows="2" placeholder="تفاصيل المكالمة أو المقابلة..." class="w-full mt-3 rounded-field border border-gray-200 bg-white px-3 py-2 text-sm"></textarea>
                         <div class="flex justify-end mt-3"><button class="rounded-full bg-primary-900 hover:bg-primary-800 text-white font-semibold px-5 py-2 text-sm">تسجيل التواصل</button></div>

@@ -244,18 +244,30 @@ class ClientService
     public function create(array $data, ?Request $request = null): Client
     {
         return DB::transaction(function () use ($data, $request) {
+            $wonPropertyId = filled($data['won_property_id'] ?? null) ? (int) $data['won_property_id'] : null;
             [$needs, $viewings, $data] = $this->extractRows($data);
 
-            $data['stage_id'] = $data['stage_id'] ?? ClientStage::where('key', 'new')->value('id');
+            $data['stage_id'] = $data['stage_id'] ?? ClientStage::where('key', ClientStage::KEY_NEW)->value('id');
             $data['type_id'] = $data['type_id'] ?? $this->tenantTypeId();
             $data['phone_code'] = $data['phone_code'] ?? PhoneCountries::DEFAULT;
             $data['recorded_by'] = auth()->id();
+
+            // عميل جديد بمعاينات ⇒ يبدأ في «معاينة العقار» (لو حالته المختارة قبلها)
+            if (! empty($viewings) && ($viewingStage = $this->viewingStageAfter($data['stage_id']))) {
+                $data['stage_id'] = $viewingStage->id;
+            }
 
             $client = Client::create($data);
 
             $this->syncNeeds($client, $needs);
             $this->syncViewings($client, $viewings);
             $this->syncFiles($client, $request);
+
+            // عميل جديد بحالة «ربح/خسارة»: نتائج معايناته تتبع الحالة كما في قائمة الحالة
+            $stage = ClientStage::find($client->stage_id);
+            if ($stage && $this->settlesViewings($stage)) {
+                $this->applyStageOutcomes($client, $stage, $wonPropertyId);
+            }
 
             return $client;
         });
@@ -264,7 +276,28 @@ class ClientService
     public function update(Client $client, array $data, ?Request $request = null): Client
     {
         return DB::transaction(function () use ($client, $data, $request) {
+            $wonPropertyId = filled($data['won_property_id'] ?? null) ? (int) $data['won_property_id'] : null;
             [$needs, $viewings, $data] = $this->extractRows($data);
+
+            // الخيار الفارغ في فورم التعديل = بدون تغيير
+            $stageId = filled($data['stage_id'] ?? null) ? (int) $data['stage_id'] : null;
+            unset($data['stage_id']);
+            $stage = $stageId && $stageId !== (int) $client->stage_id ? ClientStage::findOrFail($stageId) : null;
+
+            // ربح/خسارة تُطبَّق بعد مزامنة المعاينات عبر changeStage (تضبط نتائج المعاينات)،
+            // وغيرهما يُحفظ مع باقي البيانات — مع التقدّم إلى «معاينة العقار» لو أُضيفت معاينة
+            if (! $stage || ! $this->settlesViewings($stage)) {
+                $targetId = $stage?->id ?? $client->stage_id;
+                $adding = collect($viewings ?? [])->contains(fn ($row) => empty($row['id']));
+
+                if ($adding && ($viewingStage = $this->viewingStageAfter($targetId))) {
+                    $targetId = $viewingStage->id;
+                }
+
+                if ((int) $targetId !== (int) $client->stage_id) {
+                    $data['stage_id'] = $targetId;
+                }
+            }
 
             $client->update($data);
 
@@ -272,8 +305,18 @@ class ClientService
             $this->syncViewings($client, $viewings);
             $this->syncFiles($client, $request);
 
+            if ($stage && $this->settlesViewings($stage)) {
+                $this->changeStage($client, $stage, $wonPropertyId);
+            }
+
             return $client;
         });
+    }
+
+    /** ربح/خسارة: الحالتان اللتان تفرضان نتائج المعاينات */
+    private function settlesViewings(ClientStage $stage): bool
+    {
+        return in_array($stage->key, [ClientStage::KEY_WON, ClientStage::KEY_LOST], true);
     }
 
     /** ملفات العميل: حذف المحدد للحذف ثم إضافة الملفات الجديدة — كل ملف يُسجَّل في سجل التعديلات */
@@ -310,24 +353,27 @@ class ClientService
     }
 
     /**
-     * تسجيل تفاعل (مكالمة/مقابلة) — ولو معاه مرحلة جديدة، يحدّث حالة العميل كمان.
+     * تسجيل تفاعل (مكالمة/مقابلة) — ولو معاه مرحلة جديدة، يغيّر حالة العميل عبر changeStage
+     * (ربح ⇒ العقار المختار «ربح» والباقي «غير مهتم»، خسارة ⇒ كل المعاينات «غير مهتم»).
      */
     public function logInteraction(Client $client, array $data): ClientInteraction
     {
         return DB::transaction(function () use ($client, $data) {
+            $stageId = filled($data['stage_id'] ?? null) ? (int) $data['stage_id'] : null;
+
             $interaction = $client->interactions()->create([
                 'user_id' => $data['user_id'] ?? auth()->id(),
                 'type' => $data['type'],
                 'notes' => $data['notes'] ?? null,
-                'stage_id' => $data['stage_id'] ?? null,
+                'stage_id' => $stageId,
                 'occurred_at' => $data['occurred_at'] ?? now(),
             ]);
 
             $this->audit->record($client, 'interaction_logged', $interaction, $this->audit->snapshot($interaction, ['type', 'notes', 'stage_id']));
 
-            // تغيير حالة العميل لو اتحدّدت مرحلة جديدة (يسجّله ClientObserver)
-            if (! empty($data['stage_id'])) {
-                $client->update(['stage_id' => $data['stage_id']]);
+            if ($stageId && $stageId !== (int) $client->stage_id) {
+                $wonPropertyId = filled($data['won_property_id'] ?? null) ? (int) $data['won_property_id'] : null;
+                $this->changeStage($client, ClientStage::findOrFail($stageId), $wonPropertyId);
             }
 
             return $interaction;
@@ -335,30 +381,14 @@ class ClientService
     }
 
     /**
-     * تغيير حالة الطلب من قائمتها في صفحة العميل.
+     * تغيير حالة الطلب — الطريق الوحيد لتغييرها (قائمة الحالة، فورم العميل، تسجيل التواصل).
      * «ربح»: العقار المختار من معاينات العميل نتيجته «ربح» وباقي المعاينات «غير مهتم».
      * «خسارة»: كل المعاينات «غير مهتم». غير ذلك: الحالة وحدها. كل تغيير يُسجَّل في سجل العميل.
      */
     public function changeStage(Client $client, ClientStage $stage, ?int $wonPropertyId = null): Client
     {
         return DB::transaction(function () use ($client, $stage, $wonPropertyId) {
-            $viewings = $client->viewings()->get();
-
-            $outcomeFor = match ($stage->key) {
-                ClientStage::KEY_WON => $this->wonOutcomes($viewings, $wonPropertyId),
-                ClientStage::KEY_LOST => fn (ClientViewing $v) => ClientViewing::OUTCOME_NOT_INTERESTED,
-                default => null,
-            };
-
-            if ($outcomeFor) {
-                foreach ($viewings as $viewing) {
-                    $outcome = $outcomeFor($viewing);
-
-                    if ($viewing->outcome !== $outcome) {
-                        $this->viewings->updateOutcome($viewing->setRelation('client', $client), $outcome);
-                    }
-                }
-            }
+            $this->applyStageOutcomes($client, $stage, $wonPropertyId);
 
             // ClientObserver يسجّل تغيير الحالة ويضبط won_at
             if ((int) $client->stage_id !== (int) $stage->id) {
@@ -369,10 +399,79 @@ class ClientService
         });
     }
 
-    /** @return Closure(ClientViewing): string نتيجة كل معاينة عند «ربح» */
+    /** نتائج المعاينات التي تفرضها الحالة: ربح/خسارة فقط، وباقي الحالات لا تلمس المعاينات */
+    public function applyStageOutcomes(Client $client, ClientStage $stage, ?int $wonPropertyId = null): void
+    {
+        $viewings = $client->viewings()->get();
+
+        $outcomeFor = match ($stage->key) {
+            ClientStage::KEY_WON => $this->wonOutcomes($viewings, $wonPropertyId),
+            ClientStage::KEY_LOST => fn (ClientViewing $v) => ClientViewing::OUTCOME_NOT_INTERESTED,
+            default => null,
+        };
+
+        if (! $outcomeFor) {
+            return;
+        }
+
+        foreach ($viewings as $viewing) {
+            $outcome = $outcomeFor($viewing);
+
+            if ($viewing->outcome !== $outcome) {
+                $this->viewings->updateOutcome($viewing->setRelation('client', $client), $outcome);
+            }
+        }
+    }
+
+    /**
+     * معاينة جديدة تنقل العميل إلى «معاينة العقار» — للأمام فقط:
+     * لا تمس حالة نهائية (ربح/خسارة) ولا حالة ترتيبها بعد «معاينة العقار».
+     */
+    public function advanceToViewing(Client $client): bool
+    {
+        $viewingStage = $this->viewingStageAfter($client->stage_id);
+
+        if (! $viewingStage) {
+            return false;
+        }
+
+        // ClientObserver يسجّل تغيير الحالة في سجل العميل
+        $client->update(['stage_id' => $viewingStage->id]);
+
+        return true;
+    }
+
+    /** مرحلة «معاينة العقار» لو كانت الحالة المعطاة قبلها (وإلا null) */
+    public function viewingStageAfter(int|string|null $stageId): ?ClientStage
+    {
+        $viewingStage = ClientStage::where('key', ClientStage::KEY_VIEWING)->where('is_active', true)->first();
+
+        if (! $viewingStage || (int) $stageId === (int) $viewingStage->id) {
+            return null;
+        }
+
+        $current = $stageId ? ClientStage::find($stageId) : null;
+
+        if ($current && ($current->is_final
+            || in_array($current->key, [ClientStage::KEY_WON, ClientStage::KEY_LOST], true)
+            || (int) $current->sort_order >= (int) $viewingStage->sort_order)) {
+            return null;
+        }
+
+        return $viewingStage;
+    }
+
+    /**
+     * @return Closure(ClientViewing): string نتيجة كل معاينة عند «ربح»
+     *
+     * بلا اختيار وللعميل عقار واحد فقط في معايناته ⇒ هو عقار الربح.
+     */
     private function wonOutcomes(Collection $viewings, ?int $wonPropertyId): Closure
     {
-        if ($viewings->isNotEmpty() && ! $viewings->contains(fn (ClientViewing $v) => (int) $v->property_id === (int) $wonPropertyId)) {
+        $propertyIds = $viewings->map(fn (ClientViewing $v) => (int) $v->property_id)->unique()->values();
+        $wonPropertyId ??= $propertyIds->count() === 1 ? $propertyIds->first() : null;
+
+        if ($viewings->isNotEmpty() && ! $propertyIds->contains((int) $wonPropertyId)) {
             throw ValidationException::withMessages(['won_property_id' => 'اختر العقار الذي تم الربح عليه من معاينات العميل.']);
         }
 
@@ -408,7 +507,7 @@ class ClientService
         $needs = array_key_exists('needs', $data) ? (array) $data['needs'] : null;
         $viewings = array_key_exists('viewings', $data) ? (array) $data['viewings'] : null;
 
-        unset($data['needs'], $data['viewings'], $data['files'], $data['files_removed']);
+        unset($data['needs'], $data['viewings'], $data['files'], $data['files_removed'], $data['won_property_id']);
 
         return [$needs, $viewings, $data];
     }

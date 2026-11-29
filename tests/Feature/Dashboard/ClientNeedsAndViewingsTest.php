@@ -351,6 +351,7 @@ class ClientNeedsAndViewingsTest extends TestCase
     public function test_all_five_outcomes_are_accepted_and_legacy_values_are_rejected(): void
     {
         $client = $this->makeClient();
+        $stageBefore = $client->stage_id;   // «معاينة العقار» — العميل أُضيف بمعاينة
         $viewing = $client->viewings()->first();
 
         foreach (['studying', 'cancelled', 'not_interested', 'pending'] as $outcome) {
@@ -359,7 +360,7 @@ class ClientNeedsAndViewingsTest extends TestCase
         }
 
         $this->assertNull($viewing->fresh()->outcome_at);
-        $this->assertSame('new', $client->refresh()->stage?->key ?? 'new');
+        $this->assertSame((int) $stageBefore, (int) $client->refresh()->stage_id);
 
         foreach (['chosen', 'rejected', 'vacated'] as $legacy) {
             $this->actingAs($this->user)->patch(route('dashboard.viewings.outcome', $viewing), ['outcome' => $legacy])->assertSessionHasErrors('outcome');
