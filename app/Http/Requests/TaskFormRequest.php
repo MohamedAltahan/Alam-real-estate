@@ -3,15 +3,19 @@
 namespace App\Http\Requests;
 
 use App\Models\Task;
+use App\Services\TaskService;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
 /** إضافة/تعديل مهمة (الحالة تُقبل في التعديل فقط — الإنشاء يبدأ من «جديد») */
 class TaskFormRequest extends FormRequest
 {
+    /** التعديل: قبل التحقق من الحقول — مهمة لا يراها أو لا يحق له تعديلها ⇒ 403 بلا رسائل تحقق */
     public function authorize(): bool
     {
-        return true;
+        $task = $this->route('task');
+
+        return ! $task instanceof Task || app(TaskService::class)->canTouch($task, $this->user());
     }
 
     public function rules(): array

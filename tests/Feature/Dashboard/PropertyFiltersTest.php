@@ -120,6 +120,7 @@ class PropertyFiltersTest extends TestCase
         $viewer = $this->propertyViewer();
         $editor = $this->propertyViewer();
         $editor->givePermissionTo(Permission::firstOrCreate(['name' => 'properties.edit', 'guard_name' => 'web']));
+        $editor->givePermissionTo(Permission::firstOrCreate(['name' => 'properties.edit_all', 'guard_name' => 'web']));
         [$firstArea, , $apartment, , $available] = $this->lookups();
         $sold = PropertyStatus::create(['name' => ['ar' => 'مباع', 'en' => 'Sold'], 'key' => 'sold', 'color' => '#C0392B']);
         $inactive = PropertyStatus::create(['name' => ['ar' => 'مؤرشف', 'en' => 'Archived'], 'key' => 'archived', 'is_active' => false]);
@@ -155,6 +156,7 @@ class PropertyFiltersTest extends TestCase
         ]);
         $user->givePermissionTo($permission);
         $user->givePermissionTo(Permission::firstOrCreate(['name' => 'properties.view_commission', 'guard_name' => 'web']));
+        $user->givePermissionTo(Permission::firstOrCreate(['name' => 'properties.view_owner', 'guard_name' => 'web']));
 
         return $user;
     }

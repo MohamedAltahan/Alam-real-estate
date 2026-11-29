@@ -26,7 +26,7 @@ class FieldOwnerController extends Controller
         return view('dashboard.field-owners.index', [
             'records' => $this->fieldOwners->paginate($filters),
             'stageCounts' => $this->fieldOwners->stageCounts($filters),
-            'reps' => $this->fieldOwners->reps(),
+            'reps' => $request->user()->can('field_owners.view_all') ? $this->fieldOwners->reps() : collect(),
             'filters' => $filters,
         ] + $this->lookups());
     }

@@ -291,7 +291,7 @@ class WhatsAppViewingsTest extends TestCase
     {
         $this->connectedInstance();
         Http::fake(['*/messages/send' => Http::response(['id' => 7, 'status' => 'queued'], 202)]);
-        $user = $this->userWith(['clients.view', 'clients.view_all', 'clients.edit', 'clients.assign']);
+        $user = $this->userWith(['clients.view', 'clients.view_all', 'clients.edit', 'clients.assign', 'properties.view_owner']);
 
         $this->actingAs($user)->post(route('dashboard.viewings.whatsapp', $this->viewing), [
             'kind' => WhatsAppTemplates::KIND_CLIENT, 'to' => '96555110000', 'body' => 'النتيجة',
@@ -339,7 +339,7 @@ class WhatsAppViewingsTest extends TestCase
 
     public function test_templates_are_editable_and_used_for_new_messages(): void
     {
-        $admin = $this->userWith(['whatsapp.view', 'whatsapp.edit']);
+        $admin = $this->userWith(['whatsapp.view', 'whatsapp.edit', 'properties.view_owner']);
 
         $this->actingAs($admin)->get(route('dashboard.whatsapp.index', ['tab' => 'templates']))
             ->assertOk()->assertSee('{اسم_العميل}')->assertSee('{رابط_العقار}')->assertSee('حفظ القالب');

@@ -140,7 +140,17 @@
                     </div>
                 </div>
 
-                <x-select label="مندوب المبيعات" name="agent_id" :options="$agents->pluck('name', 'id')" :selected="$property->agent_id" />
+                @can('properties.assign')
+                    <x-select label="مندوب المبيعات" name="agent_id" :options="$agents->pluck('name', 'id')" :selected="$property->agent_id" />
+                @else
+                    {{-- بلا «تغيير مندوب المبيعات للعقار»: للعرض فقط (العقار الجديد يُسجَّل باسم من أضافه) --}}
+                    <div>
+                        <label class="{{ $labelCls }}">مندوب المبيعات</label>
+                        <div class="{{ $inputCls }} bg-gray-100 text-gray-600 cursor-not-allowed" title="لا تملك صلاحية تغيير مندوب المبيعات">
+                            {{ $property->exists ? ($property->agent?->name ?? '—') : (auth()->user()->is_agent ? auth()->user()->name : '—') }}
+                        </div>
+                    </div>
+                @endcan
 
                 <div class="grid grid-cols-3 gap-2 sm:col-span-2">
                     <div x-show="isResidential">
@@ -181,23 +191,32 @@
 
         {{-- ===== المالك ← المسؤولون عن العقار (من مسؤولي المالك) ← حارس العقار ===== --}}
         <div class="rounded-card bg-white border border-gray-100 shadow-sm p-6" x-data="propertyPeople(@js($peopleState))">
+            @php $canSeeOwner = \App\Models\Property::ownerVisible(); @endphp
             <h3 class="font-bold text-ink mb-4">المالك والمسؤولون</h3>
 
             <div class="grid grid-cols-1 sm:grid-cols-[1fr_160px] gap-4">
-                <div>
-                    <label class="{{ $labelCls }}">المالك</label>
-                    <select name="owner_id" x-model="owner" @change="onOwnerChange()" class="{{ $inputCls }}">
-                        <option value="">— اختر —</option>
-                        @foreach ($owners as $o)<option value="{{ $o->id }}" @selected((string) old('owner_id', $property->owner_id) === (string) $o->id)>{{ $o->name }}</option>@endforeach
-                    </select>
-                    @error('owner_id')<p class="mt-1 text-xs text-danger">{{ $message }}</p>@enderror
-                </div>
+                @if ($canSeeOwner)
+                    <div>
+                        <label class="{{ $labelCls }}">المالك</label>
+                        <select name="owner_id" x-model="owner" @change="onOwnerChange()" class="{{ $inputCls }}">
+                            <option value="">— اختر —</option>
+                            @foreach ($owners as $o)<option value="{{ $o->id }}" @selected((string) old('owner_id', $property->owner_id) === (string) $o->id)>{{ $o->name }}</option>@endforeach
+                        </select>
+                        @error('owner_id')<p class="mt-1 text-xs text-danger">{{ $message }}</p>@enderror
+                    </div>
+                @else
+                    {{-- بدون «عرض مالك العقار»: المالك ومسؤولوه لا يظهرون ولا يتغيّرون من هنا --}}
+                    <p class="rounded-2xl border border-dashed border-gray-200 px-4 py-3 text-xs text-gray-500 self-center">
+                        المالك والمسؤولون عن العقار لا يظهرون لك — يُحفظون كما هم عند التعديل.
+                    </p>
+                @endif
                 @can('properties.view_commission')
                     <x-input label="عمولة المالك (%)" name="owner_commission_rate" type="number" step="0.01" min="0" max="999.99" :value="$property->owner_commission_rate" placeholder="مثال: 2.5" />
                 @endcan
             </div>
 
             {{-- المسؤولون: تظهر قائمة مسؤولي المالك بمجرد اختياره — أكثر من مسؤول --}}
+            @if ($canSeeOwner)
             <div class="mt-5">
                 <div class="flex flex-wrap items-center justify-between gap-2 mb-1">
                     <p class="text-sm font-bold text-ink">المسؤولون عن العقار <span x-show="contacts().length" x-cloak class="text-danger">*</span></p>
@@ -235,6 +254,7 @@
                     <p x-show="owner" x-cloak>لا يوجد مسؤولون مسجّلون لهذا المالك — أضفهم من شاشة ملاك العقارات.</p>
                 </div>
             </div>
+            @endif
 
             {{-- حارس العقار: خاص بهذا العقار --}}
             <div class="mt-5 pt-5 border-t border-gray-100">

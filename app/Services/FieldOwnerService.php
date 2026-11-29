@@ -35,6 +35,7 @@ class FieldOwnerService
     private function filtered(array $filters = []): Builder
     {
         return FieldOwner::query()
+            ->visibleTo(auth()->user())
             ->when($filters['search'] ?? null, fn (Builder $q, $search) => $this->applySearch($q, (string) $search))
             ->when($filters['stage'] ?? null, fn (Builder $q, $v) => $q->where('stage', $v))
             ->when($filters['contact_method'] ?? null, fn (Builder $q, $v) => $q->where('contact_method', $v))

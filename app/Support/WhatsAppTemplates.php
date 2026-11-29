@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Models\ClientViewing;
+use App\Models\Property;
 use App\Models\WhatsappTemplate;
 
 /**
@@ -25,6 +26,11 @@ final class WhatsAppTemplates
         self::KIND_OWNER => 'owner_notified_at',
         self::KIND_CLIENT => 'client_followed_up_at',
     ];
+
+    /** متغيّرا اسم المالك واسم المستلم — يبقيان كما هما في نافذة من لا يملك «عرض مالك العقار» ويُملآن عند الإرسال */
+    public const OWNER_NAME = '{اسم_المالك}';
+
+    public const RECIPIENT_NAME = '{اسم_المستلم}';
 
     /** سطر رابط العقار — يأتي تحت سطر اسم العقار مباشرة */
     public const LINK_LINE = 'رابط العقار: {رابط_العقار}';
@@ -106,7 +112,7 @@ final class WhatsAppTemplates
         $address = collect([$property?->area?->name, $property?->building_name])->filter()->implode(' — ');
 
         return [
-            '{اسم_المستلم}' => $recipientName ?: ($owner?->name ?? ''),
+            self::RECIPIENT_NAME => $recipientName ?: (Property::ownerVisible() ? (string) ($owner?->name ?? '') : self::OWNER_NAME),
             '{اسم_العميل}' => (string) ($client?->name ?? ''),
             '{هاتف_العميل}' => $client ? PhoneNumber::masked($client->phone_code, $client->phone) : '',
             '{الجنسية}' => (string) ($client?->nationality ?? ''),
@@ -116,7 +122,7 @@ final class WhatsAppTemplates
             '{اسم_العقار}' => (string) ($property?->title ?? ''),
             '{رابط_العقار}' => $property ? route('site.property', $property) : '',
             '{عنوان_العقار}' => $address,
-            '{اسم_المالك}' => (string) ($owner?->name ?? ''),
+            self::OWNER_NAME => Property::ownerVisible() ? (string) ($owner?->name ?? '') : self::OWNER_NAME,
             '{موعد_المعاينة}' => $viewing->scheduled_at?->format('Y-m-d — h:i A') ?? '',
             '{تاريخ_المعاينة}' => $viewing->scheduled_at?->format('Y-m-d') ?? '',
             '{وقت_المعاينة}' => $viewing->scheduled_at?->format('h:i A') ?? '',

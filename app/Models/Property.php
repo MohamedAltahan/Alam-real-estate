@@ -200,12 +200,13 @@ class Property extends Model implements HasMedia
     /**
      * «مبنى: برج السالمية · المالك: سالم» — يُعرض بجانب الرقم المرجعي أينما ظهر العقار في لوحة التحكم.
      * داخلي فقط: لا يُستخدم في الموقع ولا في رسائل العملاء (حمّل العلاقة owner مسبقاً في القوائم).
+     * بدون «عرض مالك العقار» يُكتفى بالمبنى.
      */
     public function buildingLabel(): ?string
     {
         $parts = array_filter([
             filled($this->building_name) ? 'مبنى: '.$this->building_name : null,
-            filled($this->owner?->name) ? 'المالك: '.$this->owner->name : null,
+            self::ownerVisible() && filled($this->owner?->name) ? 'المالك: '.$this->owner->name : null,
         ]);
 
         return $parts ? implode(' · ', $parts) : null;
@@ -276,5 +277,28 @@ class Property extends Model implements HasMedia
     public function scopeFeatured($query)
     {
         return $query->where('is_featured', true);
+    }
+
+    /** العقارات التي يحق للمستخدم تعديلها: الكل مع «تعديل كل العقارات»، وإلا المسجّلة باسمه كمندوب مبيعات */
+    public function scopeManageableBy($query, User $user)
+    {
+        return $user->can('properties.edit_all') ? $query : $query->where('agent_id', $user->id);
+    }
+
+    // ===== الصلاحيات =====
+
+    /** هل يحق للمستخدم تعديل هذا العقار بعينه (فوق صلاحية الفعل نفسه: تعديل/أرشفة) */
+    public function managedBy(?User $user): bool
+    {
+        return $user !== null && ($user->can('properties.edit_all')
+            || ($this->agent_id !== null && (int) $this->agent_id === (int) $user->id));
+    }
+
+    /** يُعرض اسم المالك للمستخدم الحالي؟ (بلا مستخدم — مهام النظام والطوابير — يُعرض) */
+    public static function ownerVisible(): bool
+    {
+        $user = auth()->user();
+
+        return ! $user || $user->can('properties.view_owner');
     }
 }

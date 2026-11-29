@@ -23,7 +23,7 @@ class PropertyUpdateTest extends TestCase
         Storage::fake('public');
 
         $user = User::factory()->create();
-        foreach (['properties.view', 'properties.view_commission', 'properties.edit'] as $permission) {
+        foreach (['properties.view', 'properties.view_commission', 'properties.edit', 'properties.edit_all', 'properties.assign'] as $permission) {
             $user->givePermissionTo(Permission::firstOrCreate(['name' => $permission, 'guard_name' => 'web']));
         }
 

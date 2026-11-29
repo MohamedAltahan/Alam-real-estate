@@ -4,6 +4,7 @@ namespace App\Support;
 
 use App\Models\ActivityLog;
 use App\Models\Property;
+use App\Models\PropertyOwner;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
@@ -144,6 +145,11 @@ final class ActivityPresenter
 
         if ($model instanceof Property) {
             return $model->codeLabel();
+        }
+
+        // تغيير مالك العقار في السجل: بدون «عرض مالك العقار» لا يظهر اسمه
+        if ($model instanceof PropertyOwner && ! Property::ownerVisible()) {
+            return 'مالك (مخفي)';
         }
 
         return (string) ($model->name ?? '#'.$id);

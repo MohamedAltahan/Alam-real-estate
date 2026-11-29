@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Property;
 use App\Models\PublishingChannel;
+use App\Models\User;
 use App\Support\PropertyFields;
 use Carbon\Carbon;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
@@ -127,10 +128,14 @@ class PropertyService
         $property->restore();
     }
 
-    /** شاشة الأرشيف: الأحدث أرشفةً أولاً، مع بحث بالرقم المرجعي أو الاسم أو المبنى */
-    public function paginateArchived(?string $search = null, int $perPage = 20): LengthAwarePaginator
+    /**
+     * شاشة الأرشيف: الأحدث أرشفةً أولاً، مع بحث بالرقم المرجعي أو الاسم أو المبنى.
+     * مع تمرير المستخدم: ما يحق له استرجاعه فقط (عقاراته بلا «تعديل كل العقارات»).
+     */
+    public function paginateArchived(?string $search = null, ?User $user = null, int $perPage = 20): LengthAwarePaginator
     {
         return Property::onlyTrashed()
+            ->when($user, fn ($q) => $q->manageableBy($user))
             ->with(['area', 'unitType', 'owner', 'status', 'deletedBy:id,name', 'media'])
             ->when(trim((string) $search), function ($query, $search) {
                 $term = '%'.mb_strtolower($search).'%';

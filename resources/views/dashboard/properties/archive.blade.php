@@ -36,7 +36,7 @@
                         <th class="text-start font-medium px-4 py-3 w-12">#</th>
                         <th class="text-start font-medium px-4 py-3">العقار</th>
                         <th class="text-start font-medium px-4 py-3">النوع / المنطقة</th>
-                        <th class="text-start font-medium px-4 py-3 whitespace-nowrap">المبنى / المالك</th>
+                        <th class="text-start font-medium px-4 py-3 whitespace-nowrap">{{ \App\Models\Property::ownerVisible() ? 'المبنى / المالك' : 'المبنى' }}</th>
                         <th class="text-start font-medium px-4 py-3 whitespace-nowrap" title="الحالة كما كانت وقت الأرشفة">الحالة</th>
                         <th class="text-start font-medium px-4 py-3 whitespace-nowrap">تاريخ الأرشفة</th>
                         <th class="text-start font-medium px-4 py-3 whitespace-nowrap">أرشفه</th>
@@ -63,7 +63,7 @@
                             <td class="px-4 py-3 text-gray-600">{{ $p->unitType?->name ?: '—' }} · {{ $p->area?->name ?: '—' }}</td>
                             <td class="px-4 py-3 max-w-[200px]">
                                 <span class="block truncate {{ $p->building_name ? 'font-semibold text-ink' : 'text-gray-300' }}">{{ $p->building_name ?: '—' }}</span>
-                                @if ($p->owner)<span class="block text-xs text-gray-400 truncate">{{ $p->owner->name }}</span>@endif
+                                @if ($p->owner && \App\Models\Property::ownerVisible())<span class="block text-xs text-gray-400 truncate">{{ $p->owner->name }}</span>@endif
                             </td>
                             {{-- الأرشفة مستقلة عن الحالة: تبقى كما كانت (متاح/مباع...) --}}
                             <td class="px-4 py-3">

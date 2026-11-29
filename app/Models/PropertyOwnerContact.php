@@ -12,6 +12,8 @@ class PropertyOwnerContact extends Model
 {
     public const DEFAULT_ROLE = 'مسؤول العقار';
 
+    public const OWNER_ROLE = 'المالك';
+
     protected $fillable = ['owner_id', 'phone_code', 'phone', 'role', 'name', 'sort_order'];
 
     protected $casts = ['sort_order' => 'integer'];
@@ -43,11 +45,24 @@ class PropertyOwnerContact extends Model
         return $owner !== null && ! $this->role && ! $this->name && (string) $this->phone === (string) $owner->phone;
     }
 
-    /** «الوكيل · سالم» — ورقم المالك نفسه «المالك · اسمه» عند تمرير المالك */
-    public function label(?PropertyOwner $owner = null): string
+    /** رقم المالك: المالك نفسه (بلا اسم ولا صفة) أو المسجَّل بصفة «المالك» — اسمه اسم المالك */
+    public function isOwnerContact(?PropertyOwner $owner): bool
     {
+        return $this->isOwnerSelf($owner) || trim((string) $this->role) === self::OWNER_ROLE;
+    }
+
+    /**
+     * «الوكيل · سالم» — ورقم المالك نفسه «المالك · اسمه» عند تمرير المالك.
+     * بإخفاء اسم المالك: رقم المالك (بأي من الصورتين) يظهر «المالك» وحدها.
+     */
+    public function label(?PropertyOwner $owner = null, bool $withOwnerName = true): string
+    {
+        if (! $withOwnerName && $this->isOwnerContact($owner)) {
+            return self::OWNER_ROLE;
+        }
+
         if ($this->isOwnerSelf($owner)) {
-            return 'المالك · '.$owner->name;
+            return self::OWNER_ROLE.' · '.$owner->name;
         }
 
         return collect([$this->role ?: self::DEFAULT_ROLE, $this->name])->filter()->implode(' · ');

@@ -15,6 +15,11 @@
         PublishingChannel::KIND_WEBSITE => '<circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 0 20 15.3 15.3 0 0 1 0-20z"/>',
         PublishingChannel::KIND_SOCIAL => '<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/>',
     ];
+
+    // التعديل والأرشفة لكل صف: صلاحية الفعل + أن يكون العقار باسمه ما لم يملك «تعديل كل العقارات»
+    $me = auth()->user();
+    $canEdit = $me->can('properties.edit');
+    $canDelete = $me->can('properties.delete');
 @endphp
 
 @section('content')
@@ -29,7 +34,7 @@
         <div class="flex items-center gap-2">
             {{-- الأرشيف: العقارات المؤرشفة بحالتها، قابلة للاسترجاع --}}
             @can('properties.delete')
-                @php $archivedCount = \App\Models\Property::onlyTrashed()->count(); @endphp
+                @php $archivedCount = \App\Models\Property::onlyTrashed()->manageableBy($me)->count(); @endphp
                 <a href="{{ route('dashboard.properties.archive') }}" class="inline-flex items-center gap-2 rounded-full border border-gray-200 bg-white hover:bg-gray-50 text-gray-700 font-semibold px-4 py-2.5 text-sm transition">
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="5" rx="1"/><path d="M4 9v9a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9M10 13h4"/></svg>
                     الأرشيف
@@ -84,8 +89,10 @@
                 </template>
             </x-filter-select>
         </div>
-        <x-filter-select label="المالك" name="owner_id" placeholder="كل الملاك"
-                         :options="$owners->pluck('name', 'id')" :selected="$filters['owner_id'] ?? null" />
+        @if ($canSeeOwner)
+            <x-filter-select label="المالك" name="owner_id" placeholder="كل الملاك"
+                             :options="$owners->pluck('name', 'id')" :selected="$filters['owner_id'] ?? null" />
+        @endif
         <x-filter-select label="مندوب المبيعات" name="agent_id" placeholder="كل المندوبين"
                          :options="$agents->pluck('name', 'id')" :selected="$filters['agent_id'] ?? null" />
         @can('properties.view_commission')
@@ -113,7 +120,7 @@
                         <th class="text-start font-medium px-4 py-3 w-12">#</th>
                         <th class="text-start font-medium px-4 py-3">العقار</th>
                         <th class="text-start font-medium px-4 py-3">النوع / المنطقة</th>
-                        <th class="text-start font-medium px-4 py-3 whitespace-nowrap">المبنى / المالك</th>
+                        <th class="text-start font-medium px-4 py-3 whitespace-nowrap">{{ $canSeeOwner ? 'المبنى / المالك' : 'المبنى' }}</th>
                         <th class="text-start font-medium px-4 py-3">السعر</th>
                         @can('properties.view_commission')
                             <th class="text-start font-medium px-4 py-3 whitespace-nowrap">نسبة العمولة</th>
@@ -129,6 +136,7 @@
                 <tbody class="divide-y divide-gray-50">
                     @forelse ($properties as $p)
                         @php
+                            $canManage = $p->managedBy($me);
                             $linked = $p->channels->mapWithKeys(fn ($c) => [$c->id => $c->pivot->url])->all();
                             $payload = [
                                 'id' => $p->id,
@@ -136,6 +144,7 @@
                                 'title' => $p->title,
                                 'action' => route('dashboard.properties.channels.update', $p),
                                 'selected' => (object) $linked,
+                                'editable' => $canEdit && $canManage,
                             ];
                             $counts = [
                                 PublishingChannel::KIND_WEBSITE => $p->channels->where('kind', PublishingChannel::KIND_WEBSITE)->count(),
@@ -161,7 +170,7 @@
                             {{-- اسم المبنى في عمود خاص وتحته المالك --}}
                             <td class="px-4 py-3 max-w-[200px]">
                                 <span class="block truncate {{ $p->building_name ? 'font-semibold text-ink' : 'text-gray-300' }}">{{ $p->building_name ?: '—' }}</span>
-                                @if ($p->owner)<span class="block text-xs text-gray-400 truncate">{{ $p->owner->name }}</span>@endif
+                                @if ($canSeeOwner && $p->owner)<span class="block text-xs text-gray-400 truncate">{{ $p->owner->name }}</span>@endif
                             </td>
                             <td class="px-4 py-3 text-ink font-semibold tabular-nums">{{ \App\Support\PropertyFields::price($p->price) }} {{ auth()->user()->currencySymbol() }}<span class="text-xs text-gray-400 font-normal">{{ $p->purpose === 'rent' ? '/'.($p->price_period === 'yearly' ? 'سنة' : 'شهر') : '' }}</span></td>
                             @can('properties.view_commission')
@@ -177,7 +186,7 @@
                                 <span class="inline-flex items-center gap-1.5 {{ $p->views_count ? 'text-ink font-semibold' : 'text-gray-300' }}"><svg class="text-gray-400" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>{{ number_format($p->views_count) }}</span>
                             </td>
                             <td class="px-4 py-3">
-                                @can('properties.edit')
+                                @if ($canEdit && $canManage)
                                     {{-- تغيير الحالة من الجدول مباشرة (property-status.js) — النقر لا يفتح العقار --}}
                                     <span class="relative inline-flex items-center rounded-full" @click.stop
                                           style="color: {{ $p->status?->color ?? '#6B7280' }}; background-color: {{ ($p->status?->color ?? '#6B7280') }}1a;">
@@ -191,7 +200,7 @@
                                     </span>
                                 @else
                                     @if ($p->status)<span class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium whitespace-nowrap" style="color: {{ $p->status->color }}; background-color: {{ $p->status->color }}1a;"><span class="w-1.5 h-1.5 rounded-full" style="background-color: {{ $p->status->color }}"></span>{{ $p->status->name }}</span>@endif
-                                @endcan
+                                @endif
                             </td>
                             <td class="px-4 py-3 text-gray-600">{{ $p->agent?->name ?: '—' }}</td>
                             @foreach ([PublishingChannel::KIND_WEBSITE, PublishingChannel::KIND_SOCIAL] as $kind)
@@ -207,9 +216,9 @@
                                 </td>
                             @endforeach
                             <td class="px-4 py-3">
-                                @can('properties.delete')
+                                @if ($canDelete && $canManage)
                                     <button @click.stop="delAction = '{{ route('dashboard.properties.destroy', $p) }}'; delName = @js($p->reference_code); $dispatch('open-modal', 'prop-delete')" class="grid place-items-center w-8 h-8 rounded-full text-warning hover:bg-warning-soft transition" title="أرشفة" aria-label="أرشفة"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="5" rx="1"/><path d="M4 9v9a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9M10 13h4"/></svg></button>
-                                @endcan
+                                @endif
                             </td>
                         </tr>
                     @empty
@@ -240,7 +249,7 @@
                 <template x-for="c in list" :key="c.id">
                     <div class="rounded-2xl border p-3 transition" :class="form[c.id]?.on ? 'border-primary-200 bg-primary-50/40' : 'border-gray-100'">
                         <label class="flex items-center gap-3 cursor-pointer">
-                            <input type="checkbox" :name="'channels[' + c.id + '][on]'" value="1" x-model="form[c.id].on" @disabled(! auth()->user()->can('properties.edit'))>
+                            <input type="checkbox" :name="'channels[' + c.id + '][on]'" value="1" x-model="form[c.id].on" :disabled="! current.editable">
                             <span class="grid place-items-center w-9 h-9 shrink-0 rounded-lg bg-white border border-gray-100 overflow-hidden">
                                 <template x-if="c.icon"><img :src="c.icon" class="w-full h-full object-contain" alt=""></template>
                                 <template x-if="! c.icon"><span class="text-sm font-bold text-primary-800" x-text="c.name.charAt(0)"></span></template>
@@ -251,10 +260,9 @@
                             </span>
                         </label>
                         <div x-show="form[c.id]?.on" class="mt-2">
-                            <input type="url" :name="'channels[' + c.id + '][url]'" x-model="form[c.id].url" :disabled="! form[c.id]?.on"
+                            <input type="url" :name="'channels[' + c.id + '][url]'" x-model="form[c.id].url" :disabled="! current.editable || ! form[c.id]?.on"
                                    placeholder="رابط الإعلان على هذه القناة (اختياري)" dir="ltr"
-                                   class="w-full rounded-field border border-gray-200 bg-white px-3 py-2 text-sm focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15 disabled:bg-gray-50"
-                                   @disabled(! auth()->user()->can('properties.edit'))>
+                                   class="w-full rounded-field border border-gray-200 bg-white px-3 py-2 text-sm focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15 disabled:bg-gray-50">
                         </div>
                     </div>
                 </template>
@@ -263,7 +271,7 @@
             <div class="flex items-center justify-end gap-3 px-6 py-4 border-t border-gray-100 bg-gray-50/60">
                 <button type="button" @click="$dispatch('close-modal', 'prop-channels')" class="rounded-full px-4 py-2.5 text-sm text-gray-600 hover:bg-gray-100">إغلاق</button>
                 @can('properties.edit')
-                    <button type="submit" x-show="list.length" class="rounded-full bg-primary-900 hover:bg-primary-800 text-white font-semibold px-5 py-2.5 text-sm">حفظ</button>
+                    <button type="submit" x-show="list.length && current.editable" class="rounded-full bg-primary-900 hover:bg-primary-800 text-white font-semibold px-5 py-2.5 text-sm">حفظ</button>
                 @endcan
             </div>
         </form>
@@ -290,7 +298,7 @@
         return {
             channels,
             kind: 'website',
-            current: { id: null, reference: '', title: '', action: '', selected: {} },
+            current: { id: null, reference: '', title: '', action: '', selected: {}, editable: false },
             form: {},
             delAction: '',
             delName: '',

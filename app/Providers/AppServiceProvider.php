@@ -4,6 +4,7 @@ namespace App\Providers;
 
 use App\Models\Client;
 use App\Models\ClientViewing;
+use App\Models\FieldOwner;
 use App\Support\NotificationFeed;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Route;
@@ -40,6 +41,11 @@ class AppServiceProvider extends ServiceProvider
         Route::bind('viewing', fn ($value) => ClientViewing::query()
             ->whereKey($value)
             ->when($ownOnly(), fn ($q) => $q->whereHas('client', fn ($c) => $c->visibleTo(auth()->user())))
+            ->firstOrFail());
+        // وبدون «عرض كل الزيارات الميدانية» لا تُفتح زيارة سجّلها غيره — 404
+        Route::bind('fieldOwner', fn ($value) => FieldOwner::query()
+            ->whereKey($value)
+            ->when(auth()->user()?->can('field_owners.view'), fn ($q) => $q->visibleTo(auth()->user()))
             ->firstOrFail());
 
         // قائمة الإشعارات في الشريط العلوي للداشبورد

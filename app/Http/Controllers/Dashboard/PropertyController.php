@@ -33,9 +33,13 @@ class PropertyController extends Controller
     public function index(Request $request): View
     {
         $filters = $request->only(PropertyService::FILTER_KEYS);
-        // فلتر العمولة لمن يرى نسبة العمولة فقط
+        // فلتر العمولة لمن يرى نسبة العمولة فقط، وفلتر المالك لمن يرى المالك فقط
         if (! $request->user()->can('properties.view_commission')) {
             unset($filters['commission']);
+        }
+        $canSeeOwner = Property::ownerVisible();
+        if (! $canSeeOwner) {
+            unset($filters['owner_id']);
         }
 
         return view('dashboard.properties.index', [
@@ -46,7 +50,8 @@ class PropertyController extends Controller
             'categories' => PropertyCategory::where('is_active', true)->orderBy('sort_order')->get(['id', 'name', 'key']),
             'unitTypes' => UnitType::where('is_active', true)->orderBy('sort_order')->get(),
             'channels' => $this->channelsByKind(),
-            'owners' => PropertyOwner::orderBy('name')->get(['id', 'name']),
+            'owners' => $canSeeOwner ? PropertyOwner::orderBy('name')->get(['id', 'name']) : collect(),
+            'canSeeOwner' => $canSeeOwner,
             'agents' => User::where('is_agent', true)->orderBy('name')->get(['id', 'name']),
             'commissionOptions' => $this->properties->commissionOptions(),
             'filters' => $filters,
@@ -57,8 +62,8 @@ class PropertyController extends Controller
     {
         abort_unless(auth()->user()->can('properties.create'), 403);
 
-        // «حفظ كعقار» من شاشة ميداني: الفورم يُعبَّأ مسبقًا من بيانات الزيارة
-        $fieldOwner = $request->filled('field_owner') ? FieldOwner::findOrFail($request->integer('field_owner')) : null;
+        // «حفظ كعقار» من شاشة ميداني: الفورم يُعبَّأ مسبقًا من بيانات الزيارة (من زياراته فقط بلا «عرض كل الزيارات»)
+        $fieldOwner = $request->filled('field_owner') ? FieldOwner::visibleTo($request->user())->findOrFail($request->integer('field_owner')) : null;
 
         if ($fieldOwner) {
             abort_unless(auth()->user()->can('field_owners.view'), 403);
@@ -86,13 +91,23 @@ class PropertyController extends Controller
         abort_unless(auth()->user()->can('properties.create'), 403);
 
         [$data, $responsibles] = $this->validated($request);
+        $user = $request->user();
         // بدون «عرض نسبة عمولة المالك» الحقل مخفي في الفورم — لا نلمس القيمة المحفوظة
-        if (! $request->user()->can('properties.view_commission')) {
+        if (! $user->can('properties.view_commission')) {
             unset($data['owner_commission_rate']);
+        }
+        // بدون «تغيير مندوب المبيعات للعقار»: العقار الجديد يُسجَّل باسم من أضافه (إن كان مندوباً)
+        if (! $user->can('properties.assign')) {
+            $data['agent_id'] = $user->is_agent ? $user->id : null;
+        }
+        // بدون «عرض مالك العقار» قسم المالك مخفي: لا مالك ولا مسؤولين (الزيارة الميدانية تحدّد مالكها بنفسها)
+        if (! Property::ownerVisible()) {
+            $data['owner_id'] = null;
+            $responsibles = [];
         }
 
         // عقار قادم من زيارة ميدانية: يُربط بالزيارة وتُنسخ صورها ويُنشأ المالك إن لزم
-        $fieldOwner = $request->filled('field_owner_id') ? FieldOwner::findOrFail($request->integer('field_owner_id')) : null;
+        $fieldOwner = $request->filled('field_owner_id') ? FieldOwner::visibleTo($user)->findOrFail($request->integer('field_owner_id')) : null;
 
         $property = $fieldOwner
             ? $this->fieldOwners->createProperty($fieldOwner, $data, $request->input('amenities', []), $responsibles)
@@ -113,20 +128,28 @@ class PropertyController extends Controller
 
     public function edit(Property $property): View
     {
-        abort_unless(auth()->user()->can('properties.edit'), 403);
-        $property->load('amenities', 'media', 'responsibles');
+        $this->authorizeManage($property, 'properties.edit');
+        $property->load('amenities', 'media', 'responsibles', 'agent');
 
         return view('dashboard.properties.form', $this->formData($property));
     }
 
     public function update(Request $request, Property $property): RedirectResponse
     {
-        abort_unless(auth()->user()->can('properties.edit'), 403);
+        $this->authorizeManage($property, 'properties.edit');
 
         [$data, $responsibles] = $this->validated($request);
-        // بدون «عرض نسبة عمولة المالك» الحقل مخفي في الفورم — لا نلمس القيمة المحفوظة
-        if (! $request->user()->can('properties.view_commission')) {
+        $user = $request->user();
+        // الحقول المخفية عن المستخدم في الفورم لا تُلمس قيمها المحفوظة: العمولة · المندوب · المالك ومسؤولوه
+        if (! $user->can('properties.view_commission')) {
             unset($data['owner_commission_rate']);
+        }
+        if (! $user->can('properties.assign')) {
+            unset($data['agent_id']);
+        }
+        if (! Property::ownerVisible()) {
+            unset($data['owner_id']);
+            $responsibles = $property->responsibles()->pluck('property_owner_contacts.id')->map(fn ($id) => (int) $id)->all();
         }
         $this->properties->update($property, $data, $request->input('amenities', []), $responsibles);
         $this->syncImages($request, $property);
@@ -138,7 +161,7 @@ class PropertyController extends Controller
 
     public function destroy(Property $property): RedirectResponse
     {
-        abort_unless(auth()->user()->can('properties.delete'), 403);
+        $this->authorizeManage($property, 'properties.delete');
         $this->properties->delete($property);
 
         return redirect()->route('dashboard.properties.index')
@@ -147,21 +170,21 @@ class PropertyController extends Controller
 
     /**
      * «الأرشيف»: العقارات المؤرشفة بحالتها وقت الأرشفة (متاح/مباع...) مع زر استرجاع — لا حذف نهائي.
-     * لمن يملك صلاحية الحذف (= الأرشفة).
+     * لمن يملك صلاحية الحذف (= الأرشفة) — وبلا «تعديل كل العقارات» عقاراته فقط.
      */
     public function archive(Request $request): View
     {
         abort_unless($request->user()->can('properties.delete'), 403);
 
         return view('dashboard.properties.archive', [
-            'properties' => $this->properties->paginateArchived($request->input('search')),
+            'properties' => $this->properties->paginateArchived($request->input('search'), $request->user()),
             'search' => (string) $request->input('search', ''),
         ]);
     }
 
     public function restore(Request $request, Property $property): RedirectResponse
     {
-        abort_unless($request->user()->can('properties.delete'), 403);
+        $this->authorizeManage($property, 'properties.delete');
         abort_unless($property->trashed(), 404);
 
         $this->properties->restore($property);
@@ -173,7 +196,7 @@ class PropertyController extends Controller
 
     public function addReview(Request $request, Property $property): RedirectResponse
     {
-        abort_unless(auth()->user()->can('properties.edit'), 403);
+        $this->authorizeManage($property, 'properties.edit');
         $data = $request->validate([
             'reviewer_name' => ['required', 'string', 'max:120'],
             'rating' => ['required', 'integer', 'min:1', 'max:5'],
@@ -187,7 +210,7 @@ class PropertyController extends Controller
     /** تغيير حالة العقار من عمود الحالة في الجدول (JSON) */
     public function updateStatus(Request $request, Property $property): JsonResponse
     {
-        abort_unless($request->user()->can('properties.edit'), 403);
+        $this->authorizeManage($property, 'properties.edit');
 
         $data = $request->validate([
             'status_id' => ['required', Rule::exists('property_statuses', 'id')->where('is_active', true)],
@@ -210,7 +233,7 @@ class PropertyController extends Controller
     /** حفظ قنوات النشر (مواقع أو سوشال) التي نُشر عليها العقار مع روابط الإعلانات */
     public function updateChannels(Request $request, Property $property): RedirectResponse
     {
-        abort_unless(auth()->user()->can('properties.edit'), 403);
+        $this->authorizeManage($property, 'properties.edit');
 
         $data = $request->validate([
             'kind' => ['required', Rule::in(array_keys(PublishingChannel::KINDS))],
@@ -227,6 +250,14 @@ class PropertyController extends Controller
     }
 
     // ===== Helpers =====
+
+    /** صلاحية الفعل (تعديل/أرشفة) + أن يكون العقار باسمه كمندوب ما لم يملك «تعديل كل العقارات» */
+    private function authorizeManage(Property $property, string $ability): void
+    {
+        $user = auth()->user();
+
+        abort_unless($user->can($ability) && $property->managedBy($user), 403);
+    }
 
     /** @return array<string, Collection> */
     private function channelsByKind(): array
@@ -247,7 +278,10 @@ class PropertyController extends Controller
     /** @param  array<int, int>  $suggested  مسؤولون يُختارون مسبقاً لعقار جديد (من زيارة ميدانية) */
     private function formData(Property $property, array $suggested = []): array
     {
-        $owners = PropertyOwner::with('contacts')->orderBy('name')->get(['id', 'name', 'phone']);
+        // بدون «عرض مالك العقار» قسم المالك والمسؤولين لا يُرسم، فلا نرسل أسماء الملاك وأرقامهم للصفحة
+        $owners = Property::ownerVisible()
+            ? PropertyOwner::with('contacts')->orderBy('name')->get(['id', 'name', 'phone'])
+            : collect();
 
         // بعد فشل التحقق نعيد ما أُرسل (حتى لو أُلغي اختيار الكل)، وإلا المحفوظ أو المقترح
         $picked = session()->hasOldInput()

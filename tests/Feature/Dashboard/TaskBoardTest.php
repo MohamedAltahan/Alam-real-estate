@@ -128,8 +128,8 @@ class TaskBoardTest extends TestCase
         $this->assertSame('moved', $creator->notifications()->first()->data['event']);
         $this->assertSame(0, $assignee->notifications()->count());
 
-        // ترتيب داخل عمود: ب قبل أ — ومعرّف من عمود آخر يُتجاهل
-        $editor = $this->userWith(['tasks.view', 'tasks.edit']);
+        // ترتيب داخل عمود: ب قبل أ — ومعرّف من عمود آخر يُتجاهل (محرّر يرى كل المهام)
+        $editor = $this->userWith(['tasks.view', 'tasks.edit', 'tasks.view_all']);
         $this->actingAs($editor)->patchJson(route('dashboard.tasks.move', $b), [
             'status' => 'in_progress',
             'order' => [$b->id, $mine->id, $a->id],

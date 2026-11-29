@@ -179,7 +179,8 @@ class TaskService
             }
         });
 
-        return Task::query()->select('status', DB::raw('COUNT(*) AS total'))
+        // نفس أعداد اللوحة: المهام التي يراها المستخدم فقط
+        return Task::query()->visibleTo($me)->select('status', DB::raw('COUNT(*) AS total'))
             ->groupBy('status')->pluck('total', 'status')
             ->map(fn ($v) => (int) $v)->all();
     }
@@ -235,16 +236,20 @@ class TaskService
         });
     }
 
-    /** يحق للمسند إليه التحريك والتعليق على مهمته دون صلاحية التعديل */
+    /**
+     * التعديل والتحريك وإعادة الإسناد: لمهمة يراها فقط — بصلاحية التعديل، أو لأنها مسندة له.
+     * (صلاحية التعديل وحدها لا تفتح مهام لا يراها حتى بطلب مباشر برقمها)
+     */
     public function canTouch(Task $task, User $user): bool
     {
-        return $user->can('tasks.edit') || ($task->assignee_id !== null && (int) $task->assignee_id === (int) $user->id);
+        return $this->canSee($task, $user)
+            && ($user->can('tasks.edit') || ($task->assignee_id !== null && (int) $task->assignee_id === (int) $user->id));
     }
 
-    /** الرؤية: مدير النظام يرى الكل، وغيره المسندة له أو التي أسندها هو */
+    /** الرؤية: الكل مع «عرض كل المهام» (ومدير النظام دائماً)، وغيره المسندة له أو التي أسندها هو */
     public function canSee(Task $task, User $user): bool
     {
-        return $user->isAdmin()
+        return $user->can('tasks.view_all')
             || (int) $task->assignee_id === (int) $user->id
             || (int) $task->created_by === (int) $user->id;
     }

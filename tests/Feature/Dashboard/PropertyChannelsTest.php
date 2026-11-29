@@ -15,7 +15,7 @@ class PropertyChannelsTest extends TestCase
 
     public function test_saving_website_channels_does_not_touch_social_channels(): void
     {
-        $user = $this->userWith(['properties.view', 'properties.view_commission', 'properties.edit']);
+        $user = $this->userWith(['properties.view', 'properties.view_commission', 'properties.edit', 'properties.edit_all']);
         $olx = PublishingChannel::create(['kind' => 'website', 'name' => 'OLX']);
         $dubizzle = PublishingChannel::create(['kind' => 'website', 'name' => 'Dubizzle']);
         $facebook = PublishingChannel::create(['kind' => 'social', 'name' => 'Facebook']);

@@ -79,7 +79,7 @@ class DetailedPermissionsTest extends TestCase
 
     public function test_without_view_commission_the_rate_is_hidden_and_kept_on_save(): void
     {
-        $user = $this->userWith(['properties.view', 'properties.edit']);
+        $user = $this->userWith(['properties.view', 'properties.edit', 'properties.edit_all']);
         $property = Property::create(['reference_code' => '77', 'title' => ['ar' => 'شقة العمولة', 'en' => 'Flat'], 'owner_commission_rate' => 2.5]);
 
         $this->actingAs($user)->get(route('dashboard.properties.index'))

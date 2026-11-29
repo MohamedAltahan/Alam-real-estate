@@ -42,7 +42,7 @@ class PropertyDisplayTweaksTest extends TestCase
         $owner = PropertyOwner::create(['name' => 'شركة أوتاد', 'phone_code' => '+965', 'phone' => '99881122']);
         $property = Property::create(['reference_code' => '55', 'title' => ['ar' => 'شقة', 'en' => 'Flat'], 'building_name' => 'برج أورينت', 'owner_id' => $owner->id]);
 
-        $this->actingAs($this->userWith(['properties.view']))->get(route('dashboard.properties.show', $property))
+        $this->actingAs($this->userWith(['properties.view', 'properties.view_owner']))->get(route('dashboard.properties.show', $property))
             ->assertOk()
             ->assertSeeInOrder(['المالك ومندوب المبيعات', 'اسم المبنى', 'برج أورينت', 'المالك', 'شركة أوتاد']);
     }
@@ -57,7 +57,7 @@ class PropertyDisplayTweaksTest extends TestCase
         $this->assertSame('', PropertyFields::priceInput(null));
 
         $property = Property::create(['reference_code' => '9', 'title' => ['ar' => 'سعر', 'en' => 'Price'], 'price' => 250000, 'purpose' => 'sale']);
-        $viewer = $this->userWith(['properties.view', 'properties.view_commission', 'properties.edit']);
+        $viewer = $this->userWith(['properties.view', 'properties.view_commission', 'properties.edit', 'properties.edit_all']);
 
         $this->actingAs($viewer)->get(route('dashboard.properties.index'))->assertOk()->assertSee('250,000')->assertDontSee('250,000.000');
         $this->actingAs($viewer)->get(route('dashboard.properties.show', $property))->assertOk()->assertSee('250,000')->assertDontSee('250,000.000');
@@ -77,7 +77,7 @@ class PropertyDisplayTweaksTest extends TestCase
         $this->assertSame('المالك: سالم المالك', $noBuilding->buildingLabel());
         $this->assertSame('12 — مبنى: برج السالمية · المالك: سالم المالك', $property->codeLabel());
 
-        $this->actingAs($this->userWith(['properties.view']))->get(route('dashboard.properties.index'))
+        $this->actingAs($this->userWith(['properties.view', 'properties.view_owner']))->get(route('dashboard.properties.index'))
             ->assertOk()->assertSee('المبنى / المالك')->assertSeeInOrder(['#12', 'برج السالمية', 'سالم المالك']);
 
         $this->get(route('site.property', $property))->assertOk()->assertDontSee('سالم المالك');

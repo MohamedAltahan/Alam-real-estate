@@ -65,6 +65,16 @@ class FieldOwner extends Model implements HasMedia
         return $this->belongsTo(Property::class, 'converted_property_id')->withTrashed();
     }
 
+    /** الزيارات التي يحق للمستخدم رؤيتها: الكل مع «عرض كل الزيارات الميدانية»، وإلا التي سجّلها بنفسه */
+    public function scopeVisibleTo($query, ?User $user)
+    {
+        if (! $user || $user->can('field_owners.view_all')) {
+            return $query;
+        }
+
+        return $query->where('created_by', $user->id);
+    }
+
     public function isOwnerConverted(): bool
     {
         return ! empty($this->converted_owner_id);

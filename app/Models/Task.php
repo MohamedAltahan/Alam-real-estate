@@ -100,10 +100,10 @@ class Task extends Model implements HasMedia
             ->where(fn (Builder $w) => $w->whereNull('assignee_id')->orWhere('assignee_id', '!=', $userId));
     }
 
-    /** ما يراه المستخدم: مدير النظام يرى الكل، وغيره المسندة له أو التي أسندها هو */
+    /** ما يراه المستخدم: الكل مع «عرض كل المهام» (ومدير النظام دائماً)، وغيره المسندة له أو التي أسندها هو */
     public function scopeVisibleTo(Builder $query, User $user): Builder
     {
-        if ($user->isAdmin()) {
+        if ($user->can('tasks.view_all')) {
             return $query;
         }
 

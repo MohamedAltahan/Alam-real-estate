@@ -3,6 +3,12 @@
 @section('title', $property->reference_code)
 @section('page-title', 'تفاصيل العقار')
 
+@php
+    // التعديل والاسترجاع: صلاحية الفعل + أن يكون العقار باسمه ما لم يملك «تعديل كل العقارات»
+    $canManage = $property->managedBy(auth()->user());
+    $canSeeOwner = \App\Models\Property::ownerVisible();
+@endphp
+
 @section('content')
 <div>
     <x-flash />
@@ -18,11 +24,11 @@
                 <a href="{{ route('site.property', $property) }}" target="_blank" rel="noopener" class="inline-flex items-center gap-1.5 rounded-full border border-gray-200 hover:bg-gray-50 text-sm text-gray-700 px-3 py-2">
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg> عرض على الموقع
                 </a>
-                @can('properties.edit')
+                @if ($canManage && auth()->user()->can('properties.edit'))
                     <a href="{{ route('dashboard.properties.edit', $property) }}" class="inline-flex items-center gap-1.5 rounded-full border border-gray-200 hover:bg-gray-50 text-sm text-gray-700 px-3 py-2">
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.12 2.12 0 0 1 3 3L12 15l-4 1 1-4Z"/></svg> تعديل
                     </a>
-                @endcan
+                @endif
             </div>
         @endunless
     </div>
@@ -34,7 +40,7 @@
                 @if ($property->status) · بحالة «{{ $property->status->name }}»@endif
                 <span class="font-normal text-gray-500">(أُرشف {{ $property->deleted_at?->format('Y-m-d') }}@if ($property->deletedBy) بواسطة {{ $property->deletedBy->name }}@endif)</span>
             </p>
-            @can('properties.delete')
+            @if ($canManage && auth()->user()->can('properties.delete'))
                 <form method="POST" action="{{ route('dashboard.properties.restore', $property) }}">
                     @csrf @method('PATCH')
                     <button type="submit" class="inline-flex items-center gap-1.5 rounded-full bg-success-soft text-success hover:brightness-95 font-semibold px-4 py-2 text-sm transition">
@@ -42,7 +48,7 @@
                         استرجاع العقار
                     </button>
                 </form>
-            @endcan
+            @endif
         </div>
     @endif
 
@@ -134,7 +140,7 @@
                     @if ($property->reviews->count())<span class="text-gray-400 font-normal text-sm">({{ number_format($property->rating, 1) }} ★ · {{ $property->reviews->count() }})</span>@endif
                 </h3>
 
-                @can('properties.edit')
+                @if ($canManage && auth()->user()->can('properties.edit'))
                     <form method="POST" action="{{ route('dashboard.properties.reviews.store', $property) }}" class="rounded-field bg-gray-50 border border-gray-100 p-4 mb-5 grid grid-cols-1 sm:grid-cols-3 gap-3">
                         @csrf
                         <input name="reviewer_name" placeholder="اسم العميل" required class="rounded-field border border-gray-200 bg-white px-3 py-2 text-sm focus:outline-none focus:border-primary-500">
@@ -144,7 +150,7 @@
                         <button class="rounded-full bg-primary-900 hover:bg-primary-800 text-white font-semibold px-4 py-2 text-sm">إضافة تقييم</button>
                         <textarea name="comment" rows="2" placeholder="التعليق (اختياري)" class="sm:col-span-3 rounded-field border border-gray-200 bg-white px-3 py-2 text-sm focus:outline-none focus:border-primary-500"></textarea>
                     </form>
-                @endcan
+                @endif
 
                 <div class="space-y-3">
                     @forelse ($property->reviews as $rev)
@@ -166,17 +172,20 @@
         {{-- الجانب: المالك ومندوب المبيعات والموقع --}}
         <div class="space-y-5">
             <div class="rounded-card bg-white border border-gray-100 shadow-sm p-6">
-                <h3 class="font-bold text-ink mb-3">المالك ومندوب المبيعات</h3>
+                <h3 class="font-bold text-ink mb-3">{{ $canSeeOwner ? 'المالك ومندوب المبيعات' : 'مندوب المبيعات' }}</h3>
                 <div class="space-y-3 text-sm">
                     {{-- اسم المبنى أولاً وبوضوح: المبنى الذي يتبع له العقار --}}
                     <div><p class="text-gray-400 text-xs">اسم المبنى</p><p class="font-bold text-ink {{ $property->building_name ? '' : 'text-gray-300 font-medium' }}" dir="auto">{{ $property->building_name ?: '—' }}</p></div>
-                    <div><p class="text-gray-400 text-xs">المالك</p>
-                        @if ($property->owner && auth()->user()->can('property_owners.view'))
-                            <a href="{{ route('dashboard.owners.show', $property->owner) }}" class="font-medium text-primary-800 hover:underline">{{ $property->owner->name }}</a>
-                        @else
-                            <p class="font-medium text-ink">{{ $property->owner?->name ?? '—' }}</p>
-                        @endif
-                    </div>
+                    {{-- بدون «عرض مالك العقار» لا يظهر المالك --}}
+                    @if ($canSeeOwner)
+                        <div><p class="text-gray-400 text-xs">المالك</p>
+                            @if ($property->owner && auth()->user()->can('property_owners.view'))
+                                <a href="{{ route('dashboard.owners.show', $property->owner) }}" class="font-medium text-primary-800 hover:underline">{{ $property->owner->name }}</a>
+                            @else
+                                <p class="font-medium text-ink">{{ $property->owner?->name ?? '—' }}</p>
+                            @endif
+                        </div>
+                    @endif
                     {{-- نسبة العمولة والموقع والحارس والمسؤولون ظاهرة دائماً لكل من يفتح العقار («—» عند عدم التحديد) --}}
                     @can('properties.view_commission')
                         <div><p class="text-gray-400 text-xs">نسبة العمولة من المالك</p><p class="font-medium text-ink tabular-nums"><bdi dir="ltr">{{ $property->owner_commission_rate !== null ? \App\Support\PropertyFields::percent($property->owner_commission_rate) : '—' }}</bdi></p></div>
@@ -220,7 +229,7 @@
                     @forelse ($property->responsibles as $contact)
                         <li class="flex items-center justify-between gap-3">
                             <span class="min-w-0">
-                                <span class="block font-medium text-ink truncate">{{ $contact->label($property->owner) }}</span>
+                                <span class="block font-medium text-ink truncate">{{ $contact->label($property->owner, $canSeeOwner) }}</span>
                                 <bdi dir="ltr" class="block text-xs text-gray-500">{{ $contact->full_phone }}</bdi>
                             </span>
                             {!! $waLink($contact->whatsapp_number) !!}

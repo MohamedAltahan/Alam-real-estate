@@ -16,14 +16,16 @@ final class PropertyLookup
     {
         $q = trim($q);
         $term = '%'.mb_strtolower($q).'%';
+        // بدون «عرض مالك العقار» لا يُبحث باسم المالك (وإلا لعُرف المالك من نتيجة البحث)
+        $byOwner = Property::ownerVisible();
 
         $properties = Property::query()
             ->with(['status', 'area', 'owner'])
-            ->when($q !== '', fn ($query) => $query->where(function ($w) use ($term) {
+            ->when($q !== '', fn ($query) => $query->where(function ($w) use ($term, $byOwner) {
                 $w->whereRaw('LOWER(reference_code) LIKE ?', [$term])
                     ->orWhereRaw('LOWER(title) LIKE ?', [$term])
                     ->orWhereRaw('LOWER(building_name) LIKE ?', [$term])
-                    ->orWhereHas('owner', fn ($o) => $o->whereRaw('LOWER(name) LIKE ?', [$term]));
+                    ->when($byOwner, fn ($w) => $w->orWhereHas('owner', fn ($o) => $o->whereRaw('LOWER(name) LIKE ?', [$term])));
             }))
             ->latest()
             ->limit($limit)

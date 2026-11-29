@@ -3,6 +3,7 @@
 namespace App\Services\WhatsApp;
 
 use App\Models\ClientViewing;
+use App\Models\Property;
 use App\Models\PropertyOwnerContact;
 use App\Models\User;
 use App\Models\WhatsappInstance;
@@ -207,10 +208,12 @@ class WhatsAppService
     /**
      * المستلمون المتاحون: المسؤولون المختارون للعقار (من مسؤولي المالك) بصفاتهم ثم حارس العقار —
      * لكلا النوعين (تفاصيل المعاينة · نتيجتها). لا يُعرض باقي أرقام المالك ولا العميل.
+     * بدون «عرض مالك العقار» (أو showOwner=false): رقم المالك يظهر «المالك»، واسمه يبقى متغيّر «اسم المستلم»
+     * في النافذة ويُملأ عند الإرسال.
      *
      * @return array<int, array{phone:string, name:string, label:string, display:string}>
      */
-    public function recipients(ClientViewing $viewing, string $kind): array
+    public function recipients(ClientViewing $viewing, string $kind, ?bool $showOwner = null): array
     {
         abort_unless(isset(WhatsAppTemplates::KINDS[$kind]), 404);
 
@@ -221,13 +224,16 @@ class WhatsAppService
         }
 
         $owner = $property->owner;
+        $showOwner ??= Property::ownerVisible();
 
         $rows = $property->responsibles->map(fn (PropertyOwnerContact $contact) => [
             'phone' => $contact->whatsapp_number,
-            'name' => $contact->isOwnerSelf($owner)
-                ? (string) $owner->name
-                : (string) ($contact->name ?: ($contact->role ?: PropertyOwnerContact::DEFAULT_ROLE)),
-            'label' => $contact->label($owner),
+            'name' => match (true) {
+                ! $showOwner && $contact->isOwnerContact($owner) => WhatsAppTemplates::RECIPIENT_NAME,
+                $contact->isOwnerSelf($owner) => (string) $owner->name,
+                default => (string) ($contact->name ?: ($contact->role ?: PropertyOwnerContact::DEFAULT_ROLE)),
+            },
+            'label' => $contact->label($owner, $showOwner),
             'display' => $contact->full_phone,
         ]);
 
@@ -289,6 +295,13 @@ class WhatsAppService
         if (! $recipient) {
             throw ValidationException::withMessages(['to' => 'اختر رقماً من قائمة الأرقام المتاحة.']);
         }
+
+        // الأسماء المخفية عن المرسل (اسم المالك) تبقى متغيّرات في النافذة — تُملأ هنا قبل الإرسال
+        $real = collect($this->recipients($viewing, $kind, true))->firstWhere('phone', $recipient['phone']);
+        $body = strtr($body, [
+            WhatsAppTemplates::RECIPIENT_NAME => (string) ($real['name'] ?? ''),
+            WhatsAppTemplates::OWNER_NAME => (string) ($viewing->property?->owner?->name ?? ''),
+        ]);
 
         $message = new WhatsappMessage([
             'kind' => $kind,

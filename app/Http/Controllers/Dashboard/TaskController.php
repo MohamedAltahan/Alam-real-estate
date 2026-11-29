@@ -106,6 +106,8 @@ class TaskController extends Controller
 
     public function comment(Request $request, Task $task): RedirectResponse
     {
+        abort_unless($this->tasks->canSee($task, $request->user()), 403);
+
         $data = $request->validate(['body' => ['required', 'string', 'max:3000']], [], ['body' => 'التعليق']);
 
         $this->tasks->comment($task, $data['body'], $request->user());
@@ -115,7 +117,7 @@ class TaskController extends Controller
 
     public function destroy(Request $request, Task $task): RedirectResponse
     {
-        abort_unless($request->user()->can('tasks.delete'), 403);
+        abort_unless($request->user()->can('tasks.delete') && $this->tasks->canSee($task, $request->user()), 403);
 
         $this->tasks->delete($task);
 
@@ -140,7 +142,7 @@ class TaskController extends Controller
             return null;
         }
 
-        $task = old('_method') === 'PUT' && old('task_id') ? Task::find((int) old('task_id')) : null;
+        $task = old('_method') === 'PUT' && old('task_id') ? Task::query()->visibleTo(auth()->user())->find((int) old('task_id')) : null;
 
         return [
             'mode' => $task ? 'edit' : 'add',

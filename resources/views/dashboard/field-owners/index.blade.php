@@ -104,13 +104,16 @@
                     @endforeach
                 </select>
             </div>
-            <div>
-                <label class="{{ $filterLabel }}">المندوب الميداني</label>
-                <select name="created_by" form="field-filters" class="{{ $filterSelect }}">
-                    <option value="">كل المندوبين</option>
-                    @foreach ($reps as $u)<option value="{{ $u->id }}" @selected(($filters['created_by'] ?? '') == $u->id)>{{ $u->name }}</option>@endforeach
-                </select>
-            </div>
+            {{-- بدون «عرض كل الزيارات الميدانية» يرى زياراته فقط، فلا معنى لفلتر المندوب --}}
+            @can('field_owners.view_all')
+                <div>
+                    <label class="{{ $filterLabel }}">المندوب الميداني</label>
+                    <select name="created_by" form="field-filters" class="{{ $filterSelect }}">
+                        <option value="">كل المندوبين</option>
+                        @foreach ($reps as $u)<option value="{{ $u->id }}" @selected(($filters['created_by'] ?? '') == $u->id)>{{ $u->name }}</option>@endforeach
+                    </select>
+                </div>
+            @endcan
             <div>
                 <label class="{{ $filterLabel }}">من تاريخ</label>
                 <input name="from" form="field-filters" data-datepicker value="{{ $filters['from'] ?? '' }}" placeholder="من" class="{{ $filterInput }}">

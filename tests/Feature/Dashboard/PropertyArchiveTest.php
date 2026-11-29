@@ -24,7 +24,7 @@ class PropertyArchiveTest extends TestCase
     {
         parent::setUp();
 
-        $this->admin = $this->userWith(['properties.view', 'properties.view_commission', 'properties.edit', 'properties.delete']);
+        $this->admin = $this->userWith(['properties.view', 'properties.view_commission', 'properties.edit', 'properties.edit_all', 'properties.delete']);
         $this->property = Property::create(['reference_code' => '777', 'title' => ['ar' => 'شقة الأرشيف', 'en' => 'Archived flat']]);
     }
 
