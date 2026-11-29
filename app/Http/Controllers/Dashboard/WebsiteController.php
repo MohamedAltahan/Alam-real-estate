@@ -8,10 +8,8 @@ use App\Models\Faq;
 use App\Models\Page;
 use App\Models\PageSection;
 use App\Models\Property;
-use App\Models\PropertyCategory;
 use App\Models\Setting;
 use App\Models\Testimonial;
-use App\Models\UnitType;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
@@ -53,9 +51,6 @@ class WebsiteController extends Controller
             'offersHeader' => $this->listingHeader('offers'),
             'propsHeader' => $this->listingHeader('properties'),
             'cities' => City::where('is_active', true)->withCount('properties')->orderBy('sort_order')->get(),
-            // وجهة زر بانر «عروض مميزة»
-            'propertyCategories' => PropertyCategory::where('is_active', true)->orderBy('sort_order')->get(['id', 'name', 'key']),
-            'unitTypes' => UnitType::where('is_active', true)->orderBy('sort_order')->get(['id', 'name', 'category']),
             'featuredCount' => Property::featured()->count(),
             // العقارات المرشَّحة لقسم الفيديوهات (لها رابط يوتيوب فقط)
             'videoPool' => Property::withVideo()->latest()->get(['id', 'reference_code', 'title', 'video_url']),
@@ -87,21 +82,35 @@ class WebsiteController extends Controller
             en: ['badge' => $h['badge_en'] ?? '', 'title' => $h['title_en'] ?? '', 'subtitle' => $h['subtitle_en'] ?? '', 'description' => $h['description_en'] ?? '']
         );
 
-        // --- بانر «عروض مميزة»: إظهار/إخفاء + نص الزر + وجهته (تصنيف/نوع وحدة/محافظة يختارها المدير) ---
+        // --- بانر «عروض مميزة»: إظهار/إخفاء + صور بروابطها (سلايدر) ---
         $ft = $request->input('featured', []);
         $featured = $this->section($home, 'featured', 1);
         $featured->is_visible = $request->boolean('featured.visible', true);
-        $this->syncMedia($request, $featured, 'image', 'featured.image', (array) $request->input('featured.image_removed', []), single: true);
+        // الأيقونة والعنوان والوصف والزر أُلغيت — تُحذف أيقونة قديمة إن بقيت
+        $featured->clearMediaCollection('image');
 
-        $this->syncMedia($request, $featured, 'background', 'featured.background', (array) $request->input('featured.background_removed', []), single: true);
+        // صور البانر (سلايدر): كل صورة في مجموعة مستقلة ومعها رابطها، والترتيب = ترتيب الفورم
+        $slides = [];
+        foreach ((array) data_get($request->all(), 'featured_slides', []) as $uid => $row) {
+            $collection = preg_replace('/[^a-zA-Z0-9_-]/', '', (string) $uid);
+            $collection = str_starts_with($collection, 'slide-') ? $collection : 'slide-'.$collection;
+            $this->syncMedia($request, $featured, $collection, "featured_slides.$uid.image", (array) ($row['image_removed'] ?? []), single: true);
 
-        // ارتفاع البانر بالبكسل (فارغ = حسب المحتوى)
+            // صورة بلا ملف ⇒ تُتجاهل (وتُحذف مجموعتها مع التنظيف)
+            if (! $featured->media()->where('collection_name', $collection)->exists()) {
+                continue;
+            }
+
+            $slides[] = ['collection' => $collection, 'link' => $this->slideLink($row['link'] ?? null)];
+        }
+
+        $this->pruneCollections($featured, array_column($slides, 'collection'), 'slide-');
+
+        // ارتفاع البانر بالبكسل (فارغ = ٢٠٠) · مدة بقاء كل صورة بالثواني (فارغ = ٥)
         $height = (int) ($ft['height'] ?? 0) ?: null;
+        $interval = (int) ($ft['interval'] ?? 0) ?: null;
 
-        $this->fill($featured, shared: ['link' => $this->bannerLink($request), 'height' => $height],
-            ar: ['title' => $ft['title_ar'] ?? '', 'description' => $ft['description_ar'] ?? '', 'button' => $ft['button_ar'] ?? ''],
-            en: ['title' => $ft['title_en'] ?? '', 'description' => $ft['description_en'] ?? '', 'button' => $ft['button_en'] ?? '']
-        );
+        $this->fill($featured, shared: ['height' => $height, 'interval' => $interval, 'slides' => $slides], ar: [], en: []);
 
         // --- العقارات المميزة: تُعرض تلقائياً (المعلَّم عليها «عقار مميّز»)، وهنا الترويسة والإظهار فقط ---
         $fp = $request->input('featured_properties', []);
@@ -496,27 +505,31 @@ class WebsiteController extends Controller
     }
 
     /**
-     * وجهة زر البانر = فلاتر صفحة العقارات (category · unit_type · city).
-     * القيم غير الموجودة تُهمل، ونوع الوحدة الذي لا يتبع التصنيف المختار يُهمل كذلك.
-     *
-     * @return array{category: ?string, unit_type: ?string, city: ?string}
+     * رابط صورة البانر كما كتبه المدير بعد تنظيفه:
+     *   /properties?x=1 · https://… · mailto: · tel:  ⇒ كما هي
+     *   www.site.com/page ⇒ https://www.site.com/page    ·   properties?x=1 ⇒ /properties?x=1
+     *   أي بروتوكول آخر (javascript: …) ⇒ يُهمل
      */
-    private function bannerLink(Request $request): array
+    private function slideLink(?string $url): ?string
     {
-        $link = (array) $request->input('featured.link', []);
-        $category = PropertyCategory::find((int) ($link['category'] ?? 0));
-        $unitType = UnitType::find((int) ($link['unit_type'] ?? 0));
-        $city = City::find((int) ($link['city'] ?? 0));
+        $url = trim((string) $url);
 
-        if ($unitType && $category && $unitType->category && $unitType->category !== $category->key) {
-            $unitType = null;
+        if ($url === '') {
+            return null;
         }
 
-        return [
-            'category' => $category ? (string) $category->id : null,
-            'unit_type' => $unitType ? (string) $unitType->id : null,
-            'city' => $city ? (string) $city->id : null,
-        ];
+        if (preg_match('~^(https?://|mailto:|tel:)~i', $url) || (str_starts_with($url, '/') && ! str_starts_with($url, '//'))) {
+            return $url;
+        }
+
+        if (preg_match('~^[a-z][a-z0-9+.-]*:~i', $url)) {
+            return null;
+        }
+
+        $url = ltrim($url, '/');
+        $host = strtok($url, '/?#') ?: '';
+
+        return str_contains($host, '.') ? 'https://'.$url : '/'.$url;
     }
 
     private function section(Page $page, string $key, int $order): PageSection
@@ -552,9 +565,10 @@ class WebsiteController extends Controller
 
         $request->validate([
             'hero.images.*' => $rules,
-            'featured.image' => $rules,
-            'featured.background' => $rules,
+            'featured_slides.*.image' => $rules,
+            'featured_slides.*.link' => ['nullable', 'string', 'max:2000'],
             'featured.height' => ['nullable', 'integer', 'min:120', 'max:700'],
+            'featured.interval' => ['nullable', 'integer', 'min:2', 'max:60'],
             'cta.image' => $rules,
             'area_items.*.image' => $rules,
         ], [
@@ -562,6 +576,8 @@ class WebsiteController extends Controller
             'image' => 'الملف المرفوع ليس صورة صالحة.',
             'mimetypes' => 'الصيغ المسموحة: jpg · png · webp فقط.',
             'featured.height.*' => 'ارتفاع البانر رقم بين ١٢٠ و ٧٠٠ بكسل.',
+            'featured.interval.*' => 'مدة عرض كل صورة رقم بين ٢ و ٦٠ ثانية.',
+            'featured_slides.*.link.*' => 'رابط صورة البانر طويل جداً.',
         ]);
     }
 

@@ -89,6 +89,60 @@ Alpine.data('carousel', () => ({
     },
 }));
 
+/**
+ * سلايدر بانر العروض: تبديل تلقائي كل `seconds` ثانية + أسهم + نقاط.
+ * يتوقّف مؤقتاً أثناء مرور الماوس، والتنقّل اليدوي يعيد العدّ من البداية.
+ * count: عدد الصور.
+ */
+Alpine.data('bannerSlider', (opts = {}) => ({
+    count: Number(opts.count) || 0,
+    ms: Math.max(2, Number(opts.seconds) || 5) * 1000,
+    current: 0,
+    timer: null,
+    hovered: false,
+
+    init() {
+        this.play();
+    },
+
+    destroy() {
+        this.pause();
+    },
+
+    /** مرور الماوس فوق البانر يوقف التبديل حتى يغادره */
+    hover(on) {
+        this.hovered = on;
+        on ? this.pause() : this.play();
+    },
+
+    play() {
+        this.pause();
+        if (this.count > 1 && ! this.hovered) {
+            this.timer = setInterval(() => this.show(this.current + 1, false), this.ms);
+        }
+    },
+
+    pause() {
+        clearInterval(this.timer);
+        this.timer = null;
+    },
+
+    go(step) {
+        this.show(this.current + step);
+    },
+
+    show(index, restart = true) {
+        const n = this.count;
+        if (! n) {
+            return;
+        }
+        this.current = ((index % n) + n) % n;
+        if (restart) {
+            this.play();
+        }
+    },
+}));
+
 /* ==========================================================================
  | منطقة إفلات الصور (Drop zone) — تُستخدم في كل حقول الصور بالنظام
  |

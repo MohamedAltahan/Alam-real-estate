@@ -74,77 +74,90 @@
                                 name="hero[images]" multiple :media="$homeSecs['hero']->getMedia('images')" />
             </div>
 
-            {{-- بانر «عروض عقارية مميزة»: إظهار/إخفاء + نص الزر + وجهته (تصنيف · نوع وحدة · محافظة) --}}
-            @php $bannerLink = (array) $s('featured', 'ar', 'link', []); @endphp
+            {{-- بانر «عروض عقارية مميزة»: إظهار/إخفاء + صور بروابطها (سلايدر) --}}
             <div class="{{ $sectionCard }}">
                 <div class="flex flex-wrap items-center justify-between gap-3">
                     <h3 class="font-bold text-ink">بانر عروض عقارية مميزة</h3>
                     <x-cms.visibility name="featured[visible]" :visible="$homeSecs['featured']->is_visible" />
                 </div>
-                <x-cms.pair label="العنوان" group="featured" field="title" :ar="$s('featured','ar','title')" :en="$s('featured','en','title')" />
-                <x-cms.pair label="الوصف" group="featured" field="description" type="textarea" :ar="$s('featured','ar','description')" :en="$s('featured','en','description')" />
-                <x-cms.pair label="نص الزر (فارغ = «اكتشف العروض»)" group="featured" field="button" :ar="$s('featured','ar','button')" :en="$s('featured','en','button')" />
-
-                {{-- الزر يفتح صفحة العقارات مفلترة بما يُختار هنا — نوع الوحدة يتبع التصنيف --}}
+                {{-- صور البانر (سلايدر): كل صورة برابطها، والترتيب بالأسهم = ترتيب العرض --}}
+                @php
+                    $featSec = $homeSecs['featured'];
+                    $slideRows = collect($s('featured', 'ar', 'slides', []))
+                        ->filter(fn ($sl) => ! empty($sl['collection']))
+                        ->map(fn ($sl) => [
+                            'uid' => $sl['collection'],
+                            'link' => (string) ($sl['link'] ?? ''),
+                            'existing' => $featSec->getMedia($sl['collection'])->map(fn ($m) => [
+                                'id' => $m->id,
+                                'url' => $m->hasGeneratedConversion('web') ? $m->getUrl('web') : $m->getUrl(),
+                            ])->values()->all(),
+                        ])->values()->all();
+                @endphp
                 <div x-data="{
-                        cat: @js((string) ($bannerLink['category'] ?? '')),
-                        unit: @js((string) ($bannerLink['unit_type'] ?? '')),
-                        catKeys: @js($propertyCategories->pluck('key', 'id')->map(fn ($k) => (string) $k)),
-                        types: @js($unitTypes->map(fn ($u) => ['id' => (string) $u->id, 'name' => $u->name, 'category' => $u->category])->values()),
-                        typesFor() { const k = this.catKeys[this.cat]; return k ? this.types.filter(t => ! t.category || t.category === k) : this.types; }
-                     }" class="rounded-field border border-gray-100 bg-gray-50/60 p-3 space-y-2">
-                    <p class="text-xs font-semibold text-gray-600">عند الضغط على الزر ينتقل الزائر إلى العقارات:</p>
-                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                        <div>
-                            <label class="block text-xs font-medium text-gray-500 mb-1">التصنيف</label>
-                            <select name="featured[link][category]" x-model="cat"
-                                    @change="if (unit && ! typesFor().some(t => t.id === unit)) unit = ''" class="{{ $numCls }}">
-                                <option value="">كل التصنيفات</option>
-                                @foreach ($propertyCategories as $pc)
-                                    <option value="{{ $pc->id }}" @selected((string) ($bannerLink['category'] ?? '') === (string) $pc->id)>{{ $pc->name }}</option>
-                                @endforeach
-                            </select>
-                        </div>
-                        <div>
-                            <label class="block text-xs font-medium text-gray-500 mb-1">نوع الوحدة</label>
-                            <select name="featured[link][unit_type]" x-model="unit" class="{{ $numCls }}">
-                                <option value="">كل الأنواع</option>
-                                <template x-for="t in typesFor()" :key="t.id">
-                                    <option :value="t.id" x-text="t.name" :selected="t.id === unit"></option>
-                                </template>
-                            </select>
-                        </div>
-                        <div>
-                            <label class="block text-xs font-medium text-gray-500 mb-1">المحافظة</label>
-                            <select name="featured[link][city]" class="{{ $numCls }}">
-                                <option value="">كل المحافظات</option>
-                                @foreach ($cities as $city)
-                                    <option value="{{ $city->id }}" @selected((string) ($bannerLink['city'] ?? '') === (string) $city->id)>{{ $city->name }}</option>
-                                @endforeach
-                            </select>
-                        </div>
+                        rows: @js($slideRows), n: 0,
+                        add() { this.rows.push({ uid: 'slide-' + Date.now().toString(36) + (this.n++), link: '', existing: [] }) },
+                        move(i, d) { const j = i + d; if (j < 0 || j >= this.rows.length) return;
+                                     [this.rows[i], this.rows[j]] = [this.rows[j], this.rows[i]] },
+                     }" class="space-y-3">
+                    <div>
+                        <p class="text-xs font-semibold text-gray-600">صور البانر (تتنقّل تلقائياً، وتظهر بألوانها الحقيقية)</p>
+                        <p class="text-[11px] text-gray-400">الضغط على الصورة يفتح رابطها، والصورة بلا رابط لا تُفتح.</p>
                     </div>
-                    <p class="text-[11px] text-gray-400">اترك الكل فارغاً ليفتح الزر كل العقارات.</p>
+                    <template x-for="(row, i) in rows" :key="row.uid">
+                        <div class="rounded-field bg-gray-50/60 border border-gray-100 p-3 space-y-3">
+                            <div class="flex items-center justify-between gap-2">
+                                <span class="text-xs font-bold text-gray-500" x-text="'الصورة ' + (i + 1)"></span>
+                                <div class="flex items-center gap-1">
+                                    <button type="button" @click="move(i, -1)" :disabled="i === 0" title="تقديم"
+                                            class="grid place-items-center w-8 h-8 rounded-full text-gray-500 hover:bg-gray-100 disabled:opacity-30 transition">
+                                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m18 15-6-6-6 6"/></svg>
+                                    </button>
+                                    <button type="button" @click="move(i, 1)" :disabled="i === rows.length - 1" title="تأخير"
+                                            class="grid place-items-center w-8 h-8 rounded-full text-gray-500 hover:bg-gray-100 disabled:opacity-30 transition">
+                                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+                                    </button>
+                                    <button type="button" @click="rows.splice(i, 1)" title="حذف الصورة"
+                                            class="grid place-items-center w-8 h-8 rounded-full text-danger hover:bg-danger/10 transition"><x-icon.trash /></button>
+                                </div>
+                            </div>
+                            <x-cms.dropzone label="الصورة" bind-name="`featured_slides[${row.uid}][image]`" bind-existing="row.existing" />
+                            <div>
+                                <label class="block text-xs font-medium text-gray-500 mb-1">رابط الصورة (اختياري)</label>
+                                <input :name="`featured_slides[${row.uid}][link]`" x-model="row.link" dir="ltr"
+                                       placeholder="https://alamreal.com/properties?category=1" class="{{ $inputCls }}">
+                            </div>
+                        </div>
+                    </template>
+                    <button type="button" @click="add()"
+                            class="inline-flex items-center gap-2 rounded-full border-2 border-dashed border-gray-300 hover:border-primary-500 hover:text-primary-700 text-gray-500 font-bold px-4 py-2 text-sm transition">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+                        إضافة صورة
+                    </button>
+                    @error('featured_slides.*')<p class="text-xs text-danger">{{ $message }}</p>@enderror
                 </div>
 
-                <x-cms.dropzone label="صورة الأيقونة (تظهر صغيرة بجوار العنوان)" name="featured[image]"
-                                :media="$homeSecs['featured']->getFirstMedia('image')" />
-
-                {{-- ارتفاع البانر نفسه، وعلى أساسه تُقص صورة الخلفية --}}
+                {{-- ارتفاع البانر نفسه، وعلى أساسه تُقص الصور --}}
                 <div x-data="{ height: @js((string) old('featured.height', $s('featured', 'ar', 'height', ''))) }" class="space-y-3">
-                    <div class="sm:max-w-xs">
-                        <label class="block text-xs font-medium text-gray-500 mb-1">ارتفاع البانر بالبكسل (فارغ = حسب المحتوى)</label>
-                        <input type="number" name="featured[height]" x-model="height" min="120" max="700" step="1" dir="ltr"
-                               placeholder="مثال: 300" class="{{ $numCls }}">
-                        @error('featured.height')<p class="mt-1 text-xs text-danger">{{ $message }}</p>@enderror
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:max-w-xl">
+                        <div>
+                            <label class="block text-xs font-medium text-gray-500 mb-1">ارتفاع البانر بالبكسل (فارغ = 200)</label>
+                            <input type="number" name="featured[height]" x-model="height" min="120" max="700" step="1" dir="ltr"
+                                   placeholder="مثال: 300" class="{{ $numCls }}">
+                            @error('featured.height')<p class="mt-1 text-xs text-danger">{{ $message }}</p>@enderror
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-gray-500 mb-1">الانتقال للصورة التالية كل (ثانية) — فارغ = 5</label>
+                            <input type="number" name="featured[interval]" value="{{ old('featured.interval', $s('featured', 'ar', 'interval', '')) }}"
+                                   min="2" max="60" step="1" dir="ltr" placeholder="5" class="{{ $numCls }}">
+                            @error('featured.interval')<p class="mt-1 text-xs text-danger">{{ $message }}</p>@enderror
+                        </div>
                     </div>
-                    <x-cms.dropzone label="صورة خلفية البانر كامل" name="featured[background]"
-                                    :media="$homeSecs['featured']->getFirstMedia('background')" />
                     <p class="text-[11px] text-gray-500">
-                        قصّ صورة الخلفية قبل رفعها بمقاس
+                        قصّ صور البانر قبل رفعها بمقاس
                         <span dir="ltr" class="font-bold" x-text="'1232 × ' + (height || 200)"></span>
                         بكسل (أو ضعفه للوضوح:
-                        <span dir="ltr" class="font-bold" x-text="'2464 × ' + (height || 200) * 2"></span>). على الموبايل تُقص الأطراف تلقائياً.
+                        <span dir="ltr" class="font-bold" x-text="'2464 × ' + (height || 200) * 2"></span>). على الشاشات الأصغر يصغر البانر بنفس النسبة.
                     </p>
                 </div>
             </div>

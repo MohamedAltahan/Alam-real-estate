@@ -420,19 +420,17 @@ class SiteController extends Controller
                 $content['image'] = $single;
             }
 
-            if ($background = $s->imageUrl('background')) {
-                $content['background'] = $background;
-            }
+            // كل بند له مجموعة صور مستقلة (المناطق · صور بانر العروض)
+            foreach (['items', 'slides'] as $list) {
+                if (! empty($content[$list]) && is_array($content[$list])) {
+                    $content[$list] = array_map(function ($item) use ($s) {
+                        if (! empty($item['collection'])) {
+                            $item['image'] = $s->imageUrl($item['collection']);
+                        }
 
-            // كل بند له مجموعة صور مستقلة (المناطق مثلاً)
-            if (! empty($content['items']) && is_array($content['items'])) {
-                $content['items'] = array_map(function ($item) use ($s) {
-                    if (! empty($item['collection'])) {
-                        $item['image'] = $s->imageUrl($item['collection']);
-                    }
-
-                    return $item;
-                }, $content['items']);
+                        return $item;
+                    }, $content[$list]);
+                }
             }
 
             return [$s->key => $content];

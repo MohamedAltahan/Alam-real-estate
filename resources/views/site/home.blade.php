@@ -221,46 +221,65 @@
         </div>
     </section>
 
-    {{-- ===================== بانر عروض مميزة =====================
-         يُظهَر/يُخفى من «إدارة الموقع»، والزر يفتح العقارات بالتصنيف/النوع/المحافظة المختارة هناك --}}
+    {{-- ===================== بانر عروض مميزة (سلايدر) =====================
+         يُظهَر/يُخفى من «إدارة الموقع». صور فقط بألوانها الحقيقية، لكل صورة رابط اختياري
+         يفتح عند الضغط عليها، والصورة بلا رابط لا تُفتح. --}}
     @php
-        $bannerHref = route('site.properties', array_filter((array) data_get($featured, 'link', [])));
+        // رابط خارجي ⇒ تبويب جديد
+        $bannerNewTab = fn ($u) => $u && str_starts_with($u, 'http') && parse_url($u, PHP_URL_HOST) !== request()->getHost();
+        $bannerSlides = collect($featured['slides'] ?? [])
+            ->filter(fn ($sl) => $img($sl['image'] ?? null))
+            ->map(fn ($sl) => [
+                'src' => $img($sl['image']),
+                'href' => ($sl['link'] ?? null) ?: null,
+                'blank' => $bannerNewTab($sl['link'] ?? null),
+            ])->values();
+        // الارتفاع على الكمبيوتر (عرض ١٢٣٢)؛ الشاشات الأصغر تصغر بنفس النسبة
+        $bannerHeight = (int) data_get($featured, 'height') ?: 200;
+        $bannerMany = $bannerSlides->count() > 1;
+        $bannerArrow = 'absolute top-1/2 -translate-y-1/2 z-20 grid place-items-center w-9 h-9 sm:w-11 sm:h-11 rounded-full bg-white text-primary-900 shadow-lg shadow-primary-950/15 hover:bg-gray-50 hover:text-accent-700 transition';
     @endphp
-    @if ($offersBannerVisible && $it($featured, 'title'))
+    @if ($offersBannerVisible && $bannerSlides->isNotEmpty())
         <section class="max-w-7xl mx-auto px-4 sm:px-6 mt-20 relative z-10">
-            <div
-                class="rounded-3xl navy-gradient text-white p-6 sm:p-8 flex flex-wrap content-center items-center gap-5 justify-between overflow-hidden relative isolate"
-                @if ((int) data_get($featured, 'height')) style="min-height: {{ (int) data_get($featured, 'height') }}px" @endif>
-                {{-- خلفية البانر كامل + طبقة داكنة حتى يبقى النص مقروءاً --}}
-                @if ($img($featured['background'] ?? null))
-                    <img src="{{ $img($featured['background']) }}" class="absolute inset-0 -z-10 w-full h-full object-cover" alt="">
-                    <div class="absolute inset-0 -z-10 bg-primary-950/55"></div>
-                @endif
-                <div class="absolute -top-16 -end-10 w-56 h-56 rounded-full bg-white/[0.07] blur-2xl"></div>
-                <div class="absolute -bottom-20 -start-16 w-56 h-56 rounded-full bg-white/[0.05] blur-2xl"></div>
-
-                {{-- الأيقونة (تُرفع من الداشبورد؛ وإلا أيقونة افتراضية) --}}
-                <div class="relative flex items-center gap-4 max-w-2xl">
-                    <span class="hidden sm:grid place-items-center w-16 h-16 shrink-0">
-                        @if ($img($featured['image'] ?? null))
-                            <img src="{{ $img($featured['image']) }}" class="w-16 h-16 object-contain" alt="">
-                        @else
-                            <svg width="52" height="52" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                                stroke-width="1.4" class="text-accent-500">
-                                <path d="M3 21h18M6 21V8l7-4v17M18 21V12l-5-2.5" stroke-linejoin="round" />
-                                <path d="M9 9v.01M9 12v.01M9 15v.01M15.5 14v.01M15.5 17v.01" stroke-linecap="round"
-                                    stroke-width="2" />
-                            </svg>
-                        @endif
-                    </span>
-                    <div>
-                        <h2 class="text-xl sm:text-2xl font-bold mb-2">{{ $it($featured, 'title') }}</h2>
-                        <p class="text-white/70 text-sm font-bold leading-relaxed">{{ $it($featured, 'description') }}</p>
-                    </div>
+            <div class="relative"
+                x-data="bannerSlider({ count: {{ $bannerSlides->count() }}, seconds: {{ (int) data_get($featured, 'interval') ?: 5 }} })"
+                @pointerenter="$event.pointerType === 'mouse' && hover(true)" @pointerleave="$event.pointerType === 'mouse' && hover(false)">
+            <div class="rounded-3xl relative isolate" style="aspect-ratio: 1232 / {{ $bannerHeight }}">
+                {{-- الصور بألوانها الحقيقية (بلا طبقة تلوين) --}}
+                <div class="absolute inset-0 -z-10 rounded-3xl overflow-hidden bg-gray-100">
+                    @foreach ($bannerSlides as $i => $slide)
+                        @php $tag = $slide['href'] ? 'a' : 'div'; @endphp
+                        <{{ $tag }}
+                            @if ($slide['href']) href="{{ $slide['href'] }}" aria-label="{{ $t('عرض العرض', 'View offer') }} {{ $i + 1 }}" @endif
+                            @if ($slide['blank']) target="_blank" rel="noopener" @endif
+                            class="absolute inset-0 transition-opacity duration-700 {{ $i ? 'opacity-0 pointer-events-none' : '' }}"
+                            @if ($bannerMany) :class="{ 'opacity-0 pointer-events-none': current !== {{ $i }} }" @if ($slide['href']) :tabindex="current === {{ $i }} ? 0 : -1" @endif @endif>
+                            <img src="{{ $slide['src'] }}" class="w-full h-full object-cover" alt="" @if ($i) loading="lazy" @endif>
+                        </{{ $tag }}>
+                    @endforeach
                 </div>
 
-                <a href="{{ $bannerHref }}"
-                    class="relative rounded-full gold-gradient hover:brightness-110 text-primary-900 font-semibold px-7 py-3 text-sm shadow-lg shadow-accent-500/20 transition">{{ $it($featured, 'button') ?: $t('اكتشف العروض', 'Explore offers') }}</a>
+                {{-- نقاط الصور --}}
+                @if ($bannerMany)
+                    <div class="absolute bottom-3 inset-x-0 flex justify-center gap-1.5">
+                        @foreach ($bannerSlides as $i => $slide)
+                            <button type="button" @click="show({{ $i }})" aria-label="{{ $t('الصورة', 'Slide') }} {{ $i + 1 }}"
+                                class="h-1.5 rounded-full shadow-[0_0_3px_rgb(0_0_0/0.35)] transition-all {{ $i ? 'w-1.5 bg-white/60' : 'w-5 bg-white' }}"
+                                :class="{ 'w-5 bg-white': current === {{ $i }}, 'w-1.5 bg-white/60': current !== {{ $i }} }"></button>
+                        @endforeach
+                    </div>
+                @endif
+            </div>
+
+            {{-- أسهم التنقل نصفها خارج البانر: السابق في جهة البداية (يمين بالعربي) والتالي في جهة النهاية --}}
+            @if ($bannerMany)
+                <button type="button" @click="go(-1)" aria-label="{{ $t('السابق', 'Previous') }}" class="{{ $bannerArrow }} start-1.5 sm:-start-5">
+                    <svg class="rtl:rotate-180" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+                </button>
+                <button type="button" @click="go(1)" aria-label="{{ $t('التالي', 'Next') }}" class="{{ $bannerArrow }} end-1.5 sm:-end-5">
+                    <svg class="rtl:rotate-180" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+                </button>
+            @endif
             </div>
         </section>
     @endif

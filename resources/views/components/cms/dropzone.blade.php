@@ -1,9 +1,12 @@
 @props([
     'label' => 'الصورة',
-    'name',                          // hero[images]  أو  featured[image]
+    'name' => '',                    // hero[images]  أو  featured[image]
     'removeName' => null,            // اسم حقل معرّفات الحذف — يُشتق تلقائياً
     'media' => [],                   // Media[] أو Media واحد
     'multiple' => false,
+    // داخل x-for: اسم الحقل والصور المحفوظة كتعبيرات Alpine بدل القيم الثابتة
+    'bindName' => null,              // مثال: `featured_slides[${row.uid}][image]`
+    'bindExisting' => null,          // مثال: row.existing  ([{ id, url }])
     'hint' => 'اسحب الصور هنا أو اضغط للاختيار — الحد الأقصى ٦ ميجابايت للصورة، وتُصغَّر تلقائياً إلى ارتفاع ١٠٨٠ بكسل.',
 ])
 
@@ -25,14 +28,20 @@
     // featured[image] → featured[image_removed][]
     $remove = $removeName ?: preg_replace('/\]$/', '_removed][]', $name);
     $fieldName = $multiple ? $name.'[]' : $name;
+
+    $existingJs = $bindExisting ?: \Illuminate\Support\Js::from($items)->toHtml();
 @endphp
 
-<div x-data="dropzone({ multiple: {{ $multiple ? 'true' : 'false' }}, existing: @js($items) })">
+<div x-data="dropzone({ multiple: {{ $multiple ? 'true' : 'false' }}, existing: {!! $existingJs !!} })">
     <label class="block text-xs font-medium text-gray-500 mb-1.5">{{ $label }}</label>
 
     {{-- معرّفات الصور المطلوب حذفها --}}
     <template x-for="id in removed" :key="id">
-        <input type="hidden" name="{{ $remove }}" :value="id">
+        @if ($bindName)
+            <input type="hidden" :name="({{ $bindName }}).slice(0, -1) + '_removed][]'" :value="id">
+        @else
+            <input type="hidden" name="{{ $remove }}" :value="id">
+        @endif
     </template>
 
     <div @dragover.prevent="dragging = true"
@@ -42,7 +51,7 @@
          :class="dragging ? 'border-primary-500 bg-primary-50' : 'border-gray-200 bg-gray-50/60 hover:bg-gray-50'"
          class="relative rounded-field border-2 border-dashed p-4 cursor-pointer transition">
 
-        <input type="file" x-ref="input" name="{{ $fieldName }}" accept="image/jpeg,image/png,image/webp"
+        <input type="file" x-ref="input" @if ($bindName) :name="{{ $bindName }}" @else name="{{ $fieldName }}" @endif accept="image/jpeg,image/png,image/webp"
                @if ($multiple) multiple @endif
                @change="add($event.target.files)" @click.stop class="hidden">
 
