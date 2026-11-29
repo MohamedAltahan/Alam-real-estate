@@ -89,28 +89,36 @@ class WebsiteController extends Controller
         // الأيقونة والعنوان والوصف والزر أُلغيت — تُحذف أيقونة قديمة إن بقيت
         $featured->clearMediaCollection('image');
 
-        // صور البانر (سلايدر): كل صورة في مجموعة مستقلة ومعها رابطها، والترتيب = ترتيب الفورم
+        // صور البانر (سلايدر): كل صورة في مجموعة مستقلة ومعها رابطها، والترتيب = ترتيب الفورم.
+        // صورة الموبايل (اختيارية) في مجموعة «<المجموعة>-mobile»
         $slides = [];
+        $keep = [];
         foreach ((array) data_get($request->all(), 'featured_slides', []) as $uid => $row) {
             $collection = preg_replace('/[^a-zA-Z0-9_-]/', '', (string) $uid);
             $collection = str_starts_with($collection, 'slide-') ? $collection : 'slide-'.$collection;
             $this->syncMedia($request, $featured, $collection, "featured_slides.$uid.image", (array) ($row['image_removed'] ?? []), single: true);
+            $this->syncMedia($request, $featured, $collection.'-mobile', "featured_slides.$uid.mobile", (array) ($row['mobile_removed'] ?? []), single: true);
 
-            // صورة بلا ملف ⇒ تُتجاهل (وتُحذف مجموعتها مع التنظيف)
+            // بلا صورة كمبيوتر ⇒ تُتجاهل (وتُحذف مجموعتاها مع التنظيف)
             if (! $featured->media()->where('collection_name', $collection)->exists()) {
                 continue;
             }
 
             $slides[] = ['collection' => $collection, 'link' => $this->slideLink($row['link'] ?? null)];
+            array_push($keep, $collection, $collection.'-mobile');
         }
 
-        $this->pruneCollections($featured, array_column($slides, 'collection'), 'slide-');
+        $this->pruneCollections($featured, $keep, 'slide-');
 
-        // ارتفاع البانر بالبكسل (فارغ = ٢٠٠) · مدة بقاء كل صورة بالثواني (فارغ = ٥)
+        // ارتفاع البانر بالبكسل على الكمبيوتر (فارغ = ٢٠٠) وعلى الموبايل لصورة عرضها ١٠٨٠ (فارغ = ٤٠٠)
+        // · مدة بقاء كل صورة بالثواني (فارغ = ٥)
         $height = (int) ($ft['height'] ?? 0) ?: null;
+        $mobileHeight = (int) ($ft['mobile_height'] ?? 0) ?: null;
         $interval = (int) ($ft['interval'] ?? 0) ?: null;
 
-        $this->fill($featured, shared: ['height' => $height, 'interval' => $interval, 'slides' => $slides], ar: [], en: []);
+        $this->fill($featured, shared: [
+            'height' => $height, 'mobile_height' => $mobileHeight, 'interval' => $interval, 'slides' => $slides,
+        ], ar: [], en: []);
 
         // --- العقارات المميزة: تُعرض تلقائياً (المعلَّم عليها «عقار مميّز»)، وهنا الترويسة والإظهار فقط ---
         $fp = $request->input('featured_properties', []);
@@ -566,8 +574,10 @@ class WebsiteController extends Controller
         $request->validate([
             'hero.images.*' => $rules,
             'featured_slides.*.image' => $rules,
+            'featured_slides.*.mobile' => $rules,
             'featured_slides.*.link' => ['nullable', 'string', 'max:2000'],
             'featured.height' => ['nullable', 'integer', 'min:120', 'max:700'],
+            'featured.mobile_height' => ['nullable', 'integer', 'min:150', 'max:1080'],
             'featured.interval' => ['nullable', 'integer', 'min:2', 'max:60'],
             'cta.image' => $rules,
             'area_items.*.image' => $rules,
@@ -576,6 +586,7 @@ class WebsiteController extends Controller
             'image' => 'الملف المرفوع ليس صورة صالحة.',
             'mimetypes' => 'الصيغ المسموحة: jpg · png · webp فقط.',
             'featured.height.*' => 'ارتفاع البانر رقم بين ١٢٠ و ٧٠٠ بكسل.',
+            'featured.mobile_height.*' => 'ارتفاع صورة الموبايل رقم بين ١٥٠ و ١٠٨٠ بكسل.',
             'featured.interval.*' => 'مدة عرض كل صورة رقم بين ٢ و ٦٠ ثانية.',
             'featured_slides.*.link.*' => 'رابط صورة البانر طويل جداً.',
         ]);

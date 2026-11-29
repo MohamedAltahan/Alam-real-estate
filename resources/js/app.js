@@ -100,9 +100,42 @@ Alpine.data('bannerSlider', (opts = {}) => ({
     current: 0,
     timer: null,
     hovered: false,
+    touch: null,                             // نقطة بداية السحب بالإصبع
+    swiped: false,                           // سحب حدث للتو ⇒ لا يُفتح رابط الصورة
 
     init() {
         this.play();
+    },
+
+    touchStart(event) {
+        const t = event.touches[0];
+        this.touch = { x: t.clientX, y: t.clientY };
+    },
+
+    /** سحب أفقي (٤٠ بكسل فأكثر) ينقل للصورة التالية/السابقة — بالعربي السحب يميناً = التالي */
+    touchEnd(event) {
+        if (! this.touch || this.count < 2) {
+            return;
+        }
+        const t = event.changedTouches[0];
+        const dx = t.clientX - this.touch.x;
+        const dy = t.clientY - this.touch.y;
+        this.touch = null;
+
+        if (Math.abs(dx) < 40 || Math.abs(dx) < Math.abs(dy)) {
+            return;
+        }
+        const rtl = getComputedStyle(this.$el).direction === 'rtl';
+        this.swiped = true;
+        setTimeout(() => (this.swiped = false), 400);
+        this.go(Math.sign(dx) * (rtl ? 1 : -1));
+    },
+
+    blockClickAfterSwipe(event) {
+        if (this.swiped) {
+            event.preventDefault();
+            event.stopPropagation();
+        }
     },
 
     destroy() {

@@ -83,20 +83,22 @@
                 {{-- صور البانر (سلايدر): كل صورة برابطها، والترتيب بالأسهم = ترتيب العرض --}}
                 @php
                     $featSec = $homeSecs['featured'];
+                    $slideMedia = fn (string $collection) => $featSec->getMedia($collection)->map(fn ($m) => [
+                        'id' => $m->id,
+                        'url' => $m->hasGeneratedConversion('web') ? $m->getUrl('web') : $m->getUrl(),
+                    ])->values()->all();
                     $slideRows = collect($s('featured', 'ar', 'slides', []))
                         ->filter(fn ($sl) => ! empty($sl['collection']))
                         ->map(fn ($sl) => [
                             'uid' => $sl['collection'],
                             'link' => (string) ($sl['link'] ?? ''),
-                            'existing' => $featSec->getMedia($sl['collection'])->map(fn ($m) => [
-                                'id' => $m->id,
-                                'url' => $m->hasGeneratedConversion('web') ? $m->getUrl('web') : $m->getUrl(),
-                            ])->values()->all(),
+                            'existing' => $slideMedia($sl['collection']),
+                            'mobile' => $slideMedia($sl['collection'].'-mobile'),
                         ])->values()->all();
                 @endphp
                 <div x-data="{
                         rows: @js($slideRows), n: 0,
-                        add() { this.rows.push({ uid: 'slide-' + Date.now().toString(36) + (this.n++), link: '', existing: [] }) },
+                        add() { this.rows.push({ uid: 'slide-' + Date.now().toString(36) + (this.n++), link: '', existing: [], mobile: [] }) },
                         move(i, d) { const j = i + d; if (j < 0 || j >= this.rows.length) return;
                                      [this.rows[i], this.rows[j]] = [this.rows[j], this.rows[i]] },
                      }" class="space-y-3">
@@ -121,7 +123,10 @@
                                             class="grid place-items-center w-8 h-8 rounded-full text-danger hover:bg-danger/10 transition"><x-icon.trash /></button>
                                 </div>
                             </div>
-                            <x-cms.dropzone label="الصورة" bind-name="`featured_slides[${row.uid}][image]`" bind-existing="row.existing" />
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <x-cms.dropzone label="صورة الكمبيوتر" bind-name="`featured_slides[${row.uid}][image]`" bind-existing="row.existing" />
+                                <x-cms.dropzone label="صورة الموبايل (اختياري — وإلا تُستخدم صورة الكمبيوتر)" bind-name="`featured_slides[${row.uid}][mobile]`" bind-existing="row.mobile" />
+                            </div>
                             <div>
                                 <label class="block text-xs font-medium text-gray-500 mb-1">رابط الصورة (اختياري)</label>
                                 <input :name="`featured_slides[${row.uid}][link]`" x-model="row.link" dir="ltr"
@@ -138,13 +143,22 @@
                 </div>
 
                 {{-- ارتفاع البانر نفسه، وعلى أساسه تُقص الصور --}}
-                <div x-data="{ height: @js((string) old('featured.height', $s('featured', 'ar', 'height', ''))) }" class="space-y-3">
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:max-w-xl">
+                <div x-data="{
+                        height: @js((string) old('featured.height', $s('featured', 'ar', 'height', ''))),
+                        mobileHeight: @js((string) old('featured.mobile_height', $s('featured', 'ar', 'mobile_height', ''))),
+                     }" class="space-y-3">
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
                         <div>
-                            <label class="block text-xs font-medium text-gray-500 mb-1">ارتفاع البانر بالبكسل (فارغ = 200)</label>
+                            <label class="block text-xs font-medium text-gray-500 mb-1">ارتفاع البانر على الكمبيوتر (فارغ = 200)</label>
                             <input type="number" name="featured[height]" x-model="height" min="120" max="700" step="1" dir="ltr"
                                    placeholder="مثال: 300" class="{{ $numCls }}">
                             @error('featured.height')<p class="mt-1 text-xs text-danger">{{ $message }}</p>@enderror
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-gray-500 mb-1">ارتفاع صورة الموبايل (فارغ = 400)</label>
+                            <input type="number" name="featured[mobile_height]" x-model="mobileHeight" min="150" max="1080" step="1" dir="ltr"
+                                   placeholder="400" class="{{ $numCls }}">
+                            @error('featured.mobile_height')<p class="mt-1 text-xs text-danger">{{ $message }}</p>@enderror
                         </div>
                         <div>
                             <label class="block text-xs font-medium text-gray-500 mb-1">الانتقال للصورة التالية كل (ثانية) — فارغ = 5</label>
@@ -153,11 +167,15 @@
                             @error('featured.interval')<p class="mt-1 text-xs text-danger">{{ $message }}</p>@enderror
                         </div>
                     </div>
-                    <p class="text-[11px] text-gray-500">
-                        قصّ صور البانر قبل رفعها بمقاس
+                    <p class="text-[11px] text-gray-500 leading-relaxed">
+                        مقاس صور الكمبيوتر
                         <span dir="ltr" class="font-bold" x-text="'1232 × ' + (height || 200)"></span>
                         بكسل (أو ضعفه للوضوح:
-                        <span dir="ltr" class="font-bold" x-text="'2464 × ' + (height || 200) * 2"></span>). على الشاشات الأصغر يصغر البانر بنفس النسبة.
+                        <span dir="ltr" class="font-bold" x-text="'2464 × ' + (height || 200) * 2"></span>)
+                        · مقاس صور الموبايل
+                        <span dir="ltr" class="font-bold" x-text="'1080 × ' + (mobileHeight || 400)"></span>
+                        بكسل. على الموبايل يملأ البانر عرض الشاشة بنسبة صور الموبايل، والصورة التي بلا نسخة موبايل تُقص أطرافها.
+                        ولو لا توجد أي صورة موبايل يصغر البانر بنسبة الكمبيوتر.
                     </p>
                 </div>
             </div>

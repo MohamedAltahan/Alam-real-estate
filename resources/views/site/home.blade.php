@@ -223,7 +223,8 @@
 
     {{-- ===================== بانر عروض مميزة (سلايدر) =====================
          يُظهَر/يُخفى من «إدارة الموقع». صور فقط بألوانها الحقيقية، لكل صورة رابط اختياري
-         يفتح عند الضغط عليها، والصورة بلا رابط لا تُفتح. --}}
+         يفتح عند الضغط عليها، والصورة بلا رابط لا تُفتح.
+         الموبايل: بعرض الشاشة كاملة بلا أسهم (سحب بالإصبع + نقاط)، وبصورة الموبايل لو رُفعت. --}}
     @php
         // رابط خارجي ⇒ تبويب جديد
         $bannerNewTab = fn ($u) => $u && str_starts_with($u, 'http') && parse_url($u, PHP_URL_HOST) !== request()->getHost();
@@ -231,22 +232,29 @@
             ->filter(fn ($sl) => $img($sl['image'] ?? null))
             ->map(fn ($sl) => [
                 'src' => $img($sl['image']),
+                'mobile' => $img($sl['mobile'] ?? null),
                 'href' => ($sl['link'] ?? null) ?: null,
                 'blank' => $bannerNewTab($sl['link'] ?? null),
             ])->values();
-        // الارتفاع على الكمبيوتر (عرض ١٢٣٢)؛ الشاشات الأصغر تصغر بنفس النسبة
-        $bannerHeight = (int) data_get($featured, 'height') ?: 200;
+        // نسبة البانر: الكمبيوتر = ١٢٣٢ × الارتفاع، والموبايل = ١٠٨٠ × ارتفاع الموبايل
+        // (لو لا توجد أي صورة موبايل يبقى بنسبة الكمبيوتر). الشاشات الأصغر تصغر بنفس النسبة.
+        $bannerRatio = '1232 / '.((int) data_get($featured, 'height') ?: 200);
+        $bannerRatioMobile = $bannerSlides->contains(fn ($sl) => $sl['mobile'])
+            ? '1080 / '.((int) data_get($featured, 'mobile_height') ?: 400)
+            : $bannerRatio;
         $bannerMany = $bannerSlides->count() > 1;
-        $bannerArrow = 'absolute top-1/2 -translate-y-1/2 z-20 grid place-items-center w-9 h-9 sm:w-11 sm:h-11 rounded-full bg-white text-primary-900 shadow-lg shadow-primary-950/15 hover:bg-gray-50 hover:text-accent-700 transition';
+        $bannerArrow = 'absolute top-1/2 -translate-y-1/2 z-20 hidden sm:grid place-items-center w-11 h-11 rounded-full bg-white text-primary-900 shadow-lg shadow-primary-950/15 hover:bg-gray-50 hover:text-accent-700 transition';
     @endphp
     @if ($offersBannerVisible && $bannerSlides->isNotEmpty())
-        <section class="max-w-7xl mx-auto px-4 sm:px-6 mt-20 relative z-10">
+        <section class="max-w-7xl mx-auto sm:px-6 mt-20 relative z-10">
             <div class="relative"
                 x-data="bannerSlider({ count: {{ $bannerSlides->count() }}, seconds: {{ (int) data_get($featured, 'interval') ?: 5 }} })"
-                @pointerenter="$event.pointerType === 'mouse' && hover(true)" @pointerleave="$event.pointerType === 'mouse' && hover(false)">
-            <div class="rounded-3xl relative isolate" style="aspect-ratio: 1232 / {{ $bannerHeight }}">
+                @pointerenter="$event.pointerType === 'mouse' && hover(true)" @pointerleave="$event.pointerType === 'mouse' && hover(false)"
+                @touchstart.passive="touchStart($event)" @touchend="touchEnd($event)" @click.capture="blockClickAfterSwipe($event)">
+            <div class="sm:rounded-3xl relative isolate aspect-[var(--banner-ratio-m)] sm:aspect-[var(--banner-ratio)]"
+                style="--banner-ratio: {{ $bannerRatio }}; --banner-ratio-m: {{ $bannerRatioMobile }}">
                 {{-- الصور بألوانها الحقيقية (بلا طبقة تلوين) --}}
-                <div class="absolute inset-0 -z-10 rounded-3xl overflow-hidden bg-gray-100">
+                <div class="absolute inset-0 -z-10 sm:rounded-3xl overflow-hidden bg-gray-100">
                     @foreach ($bannerSlides as $i => $slide)
                         @php $tag = $slide['href'] ? 'a' : 'div'; @endphp
                         <{{ $tag }}
@@ -254,7 +262,12 @@
                             @if ($slide['blank']) target="_blank" rel="noopener" @endif
                             class="absolute inset-0 transition-opacity duration-700 {{ $i ? 'opacity-0 pointer-events-none' : '' }}"
                             @if ($bannerMany) :class="{ 'opacity-0 pointer-events-none': current !== {{ $i }} }" @if ($slide['href']) :tabindex="current === {{ $i }} ? 0 : -1" @endif @endif>
-                            <img src="{{ $slide['src'] }}" class="w-full h-full object-cover" alt="" @if ($i) loading="lazy" @endif>
+                            <picture>
+                                @if ($slide['mobile'])
+                                    <source media="(max-width: 639px)" srcset="{{ $slide['mobile'] }}">
+                                @endif
+                                <img src="{{ $slide['src'] }}" class="w-full h-full object-cover" alt="" @if ($i) loading="lazy" @endif>
+                            </picture>
                         </{{ $tag }}>
                     @endforeach
                 </div>
@@ -271,12 +284,12 @@
                 @endif
             </div>
 
-            {{-- أسهم التنقل نصفها خارج البانر: السابق في جهة البداية (يمين بالعربي) والتالي في جهة النهاية --}}
+            {{-- أسهم التنقل (كمبيوتر فقط) نصفها خارج البانر: السابق في جهة البداية (يمين بالعربي) والتالي في جهة النهاية --}}
             @if ($bannerMany)
-                <button type="button" @click="go(-1)" aria-label="{{ $t('السابق', 'Previous') }}" class="{{ $bannerArrow }} start-1.5 sm:-start-5">
+                <button type="button" @click="go(-1)" aria-label="{{ $t('السابق', 'Previous') }}" class="{{ $bannerArrow }} -start-5">
                     <svg class="rtl:rotate-180" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
                 </button>
-                <button type="button" @click="go(1)" aria-label="{{ $t('التالي', 'Next') }}" class="{{ $bannerArrow }} end-1.5 sm:-end-5">
+                <button type="button" @click="go(1)" aria-label="{{ $t('التالي', 'Next') }}" class="{{ $bannerArrow }} -end-5">
                     <svg class="rtl:rotate-180" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
                 </button>
             @endif

@@ -45,7 +45,8 @@ class OffersBannerTest extends TestCase
 
         $html = $this->get(route('site.home'))
             ->assertOk()
-            ->assertSee('style="aspect-ratio: 1232 / 320"', false)
+            ->assertSee('--banner-ratio: 1232 / 320; --banner-ratio-m: 1232 / 320', false)
+            ->assertDontSee('<source media="(max-width: 639px)"', false)
             ->assertSee('seconds: 7', false)
             ->assertSee('href="https://www.example.com/offer"', false)
             ->assertSee('target="_blank" rel="noopener"', false)
@@ -152,17 +153,58 @@ class OffersBannerTest extends TestCase
             ->assertSee('name="featured[visible]"', false)
             ->assertSee('name="featured[height]"', false)
             ->assertSee('name="featured[interval]"', false)
+            ->assertSee('name="featured[mobile_height]"', false)
+            ->assertSee('featured_slides[${row.uid}][mobile]', false)
             ->assertDontSee('name="featured[title_ar]"', false)
             ->assertDontSee('name="featured[button_ar]"', false)
             ->assertDontSee('name="featured[image]"', false)
             ->assertDontSee('name="featured[link][category]"', false);
     }
 
+    public function test_mobile_image_is_optional_and_sets_the_mobile_ratio(): void
+    {
+        $this->save(['visible' => 1, 'height' => 300, 'mobile_height' => 450], [
+            'slide-a' => ['image' => $this->image(), 'mobile' => UploadedFile::fake()->image('m.jpg', 1080, 450)],
+            'slide-b' => ['image' => $this->image()],
+        ]);
+
+        $section = $this->section();
+        $this->assertNotNull($section->getFirstMedia('slide-a-mobile'));
+        $this->assertNull($section->getFirstMedia('slide-b-mobile'));
+
+        $this->get(route('site.home'))
+            ->assertOk()
+            ->assertSee('--banner-ratio: 1232 / 300; --banner-ratio-m: 1080 / 450', false)
+            ->assertSee('<source media="(max-width: 639px)" srcset="'.$section->imageUrl('slide-a-mobile').'">', false)
+            ->assertSee($section->imageUrl('slide-b'), false);
+    }
+
+    public function test_removed_slide_also_loses_its_mobile_image(): void
+    {
+        $this->save(['visible' => 1], [
+            'slide-a' => ['image' => $this->image(), 'mobile' => $this->image()],
+            'slide-b' => ['image' => $this->image()],
+        ]);
+        $this->save(['visible' => 1], ['slide-b' => ['link' => '']]);
+
+        $this->assertNull($this->section()->getFirstMedia('slide-a-mobile'));
+        $this->assertNotNull($this->section()->getFirstMedia('slide-b'));
+    }
+
+    public function test_slide_with_only_a_mobile_image_is_ignored(): void
+    {
+        $this->save(['visible' => 1], ['slide-a' => ['mobile' => $this->image()]]);
+
+        $section = $this->section();
+        $this->assertSame([], $section->getTranslation('content', 'ar')['slides']);
+        $this->assertNull($section->getFirstMedia('slide-a-mobile'));
+    }
+
     public function test_height_and_interval_are_limited(): void
     {
         $this->actingAs($this->editor)
-            ->put(route('dashboard.website.homepage'), ['featured' => ['height' => 5000, 'interval' => 1]])
-            ->assertSessionHasErrors(['featured.height', 'featured.interval']);
+            ->put(route('dashboard.website.homepage'), ['featured' => ['height' => 5000, 'mobile_height' => 50, 'interval' => 1]])
+            ->assertSessionHasErrors(['featured.height', 'featured.mobile_height', 'featured.interval']);
     }
 
     private function save(array $featured, array $slides = []): void

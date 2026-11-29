@@ -423,9 +423,14 @@ class SiteController extends Controller
             // كل بند له مجموعة صور مستقلة (المناطق · صور بانر العروض)
             foreach (['items', 'slides'] as $list) {
                 if (! empty($content[$list]) && is_array($content[$list])) {
-                    $content[$list] = array_map(function ($item) use ($s) {
+                    $content[$list] = array_map(function ($item) use ($s, $list) {
                         if (! empty($item['collection'])) {
                             $item['image'] = $s->imageUrl($item['collection']);
+
+                            // صورة البانر للموبايل (اختيارية)
+                            if ($list === 'slides') {
+                                $item['mobile'] = $s->imageUrl($item['collection'].'-mobile');
+                            }
                         }
 
                         return $item;
