@@ -5,7 +5,7 @@
 @php
     use App\Support\ClientFields;
 @endphp
-@can('clients.edit')
+@can('manage-client', $viewing->client)
     <form method="POST" action="{{ route('dashboard.viewings.outcome', $viewing) }}"
           x-data="viewingOutcome({ outcome: @js($viewing->outcome) })"
           @if ($ajax ?? false) @submit.prevent="saveOutcome($event)" @endif

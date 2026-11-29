@@ -5,6 +5,7 @@ namespace App\Providers;
 use App\Models\Client;
 use App\Models\ClientViewing;
 use App\Models\FieldOwner;
+use App\Models\User;
 use App\Support\NotificationFeed;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Route;
@@ -30,6 +31,11 @@ class AppServiceProvider extends ServiceProvider
         Gate::before(function ($user, $ability) {
             return $user->hasRole('super-admin') ? true : null;
         });
+
+        // تعديل عميل بعينه (البيانات · الحالة · سجل التواصل · المعاينات · واتساب):
+        // «العملاء: تعديل» + أن يكون عميله، ما لم يملك «تعديل كل العملاء»
+        Gate::define('manage-client', fn (User $user, ?Client $client = null) => $client !== null
+            && $user->can('clients.edit') && $client->managedBy($user));
 
         // بدون «عرض كل العملاء» لا يُفتح عميل غيره (ولا معايناته) حتى بالرابط المباشر — 404.
         // من لا يملك «عرض العملاء» أصلاً يتركه الربط لميدلوير الصلاحية (403).

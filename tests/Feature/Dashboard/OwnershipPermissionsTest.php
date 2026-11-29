@@ -5,6 +5,7 @@ namespace Tests\Feature\Dashboard;
 use App\Models\Area;
 use App\Models\City;
 use App\Models\Client;
+use App\Models\ContactRequest;
 use App\Models\FieldOwner;
 use App\Models\Property;
 use App\Models\PropertyCategory;
@@ -148,7 +149,7 @@ class OwnershipPermissionsTest extends TestCase
         WhatsappInstance::create(['external_id' => '9', 'name' => 'المكتب', 'status' => 'connected', 'phone' => '96599000000', 'connected_at' => now(), 'checked_at' => now()]);
         Http::fake(['*/messages/send' => Http::response(['id' => 1, 'status' => 'queued'], 202)]);
 
-        $user = $this->userWith(['clients.view', 'clients.view_all', 'clients.edit']);
+        $user = $this->userWith(['clients.view', 'clients.view_all', 'clients.edit', 'clients.edit_all']);
         $owner = PropertyOwner::create(['name' => 'سالم المالك', 'phone_code' => '+965', 'phone' => '55110000']);
         $self = $owner->contacts()->create(['phone_code' => '+965', 'phone' => '55110000', 'sort_order' => 0]);
         $property = Property::create(['reference_code' => '12', 'title' => ['ar' => 'شقة', 'en' => 'Flat'], 'owner_id' => $owner->id]);
@@ -219,6 +220,70 @@ class OwnershipPermissionsTest extends TestCase
         $this->assertSame('done', $foreign->fresh()->status);
     }
 
+    public function test_without_edit_all_an_agent_sees_every_client_but_edits_only_their_own(): void
+    {
+        $agent = $this->userWith(['clients.view', 'clients.view_all', 'clients.create', 'clients.edit', 'clients.delete', 'contact_requests.view'], ['is_agent' => true]);
+        $other = User::factory()->create(['is_agent' => true]);
+        $client = fn (string $name, string $phone, array $attrs) => Client::create(['name' => $name, 'phone_code' => '+965', 'phone' => $phone] + $attrs);
+        $mine = $client('عميلي', '55000001', ['agent_id' => $agent->id]);
+        $recorded = $client('عميل سجلته', '55000002', ['agent_id' => $other->id, 'recorded_by' => $agent->id]);
+        $theirs = $client('عميل زميلي', '55000003', ['agent_id' => $other->id]);
+        $property = Property::create(['reference_code' => '9', 'title' => ['ar' => 'عقار', 'en' => 'P']]);
+        $myViewing = $mine->viewings()->create(['property_id' => $property->id, 'scheduled_at' => now()->addDay()]);
+        $theirViewing = $theirs->viewings()->create(['property_id' => $property->id, 'scheduled_at' => now()->addDay()]);
+
+        // يرى عميل زميله (مع «عرض كل العملاء») بلا أدوات تعديل
+        $this->actingAs($agent)->get(route('dashboard.clients.show', $theirs))->assertOk()
+            ->assertSee('عميل زميلي')->assertDontSee('تعديل البيانات')
+            ->assertDontSee(route('dashboard.viewings.outcome', $theirViewing))
+            ->assertDontSee(route('dashboard.clients.interactions.store', $theirs));
+        $this->actingAs($agent)->get(route('dashboard.clients.show', $mine))->assertOk()->assertSee('تعديل البيانات');
+        $this->actingAs($agent)->get(route('dashboard.clients.index'))->assertOk()
+            ->assertSee("delAction = '".route('dashboard.clients.destroy', $mine)."'", false)
+            ->assertDontSee("delAction = '".route('dashboard.clients.destroy', $theirs)."'", false);
+
+        // ولا يعدّله بأي طريق (حتى بطلب مباشر)
+        $this->actingAs($agent)->put(route('dashboard.clients.update', $theirs), ['name' => 'x', 'phone_code' => '+965', 'phone' => '55000003'])->assertForbidden();
+        $this->actingAs($agent)->patch(route('dashboard.clients.stage', $theirs), ['stage_id' => 1])->assertForbidden();
+        $this->actingAs($agent)->post(route('dashboard.clients.interactions.store', $theirs), ['type' => 'call'])->assertForbidden();
+        $this->actingAs($agent)->patchJson(route('dashboard.viewings.notes', $theirViewing), ['notes' => 'x'])->assertForbidden();
+        $this->actingAs($agent)->patch(route('dashboard.viewings.outcome', $theirViewing), ['outcome' => 'interested'])->assertForbidden();
+        $this->actingAs($agent)->post(route('dashboard.viewings.whatsapp', $theirViewing), ['kind' => WhatsAppTemplates::KIND_OWNER, 'to' => '1', 'body' => 'x'])->assertForbidden();
+        $this->actingAs($agent)->delete(route('dashboard.clients.destroy', $theirs))->assertForbidden();
+        $this->assertSame('عميل زميلي', $theirs->fresh()->name);
+        $this->assertNull($theirViewing->fresh()->notes);
+
+        // ولا يربط طلب تواصل بعميل زميله
+        $request = ContactRequest::create(['name' => 'طلب', 'phone' => '+96555000003', 'message' => 'x']);
+        $this->actingAs($agent)->post(route('dashboard.requests.convert', $request), ['existing_client_id' => $theirs->id])->assertForbidden();
+
+        // عملاؤه (باسمه أو أضافهم): يعدّلهم (الملاحظة قبل التعديل — فورم التعديل يزامن المعاينات)
+        $this->actingAs($agent)->patchJson(route('dashboard.viewings.notes', $myViewing), ['notes' => 'ملاحظة'])->assertOk();
+        $this->actingAs($agent)->put(route('dashboard.clients.update', $mine), ['name' => 'عميلي المعدّل', 'phone_code' => '+965', 'phone' => '55000001'])
+            ->assertSessionHasNoErrors();
+        $this->assertSame('عميلي المعدّل', $mine->fresh()->name);
+        $this->actingAs($agent)->post(route('dashboard.clients.interactions.store', $recorded), ['type' => 'call', 'notes' => 'اتصال'])
+            ->assertSessionHasNoErrors();
+
+        // مع «تعديل كل العملاء»: الكل
+        $this->grant($agent, 'clients.edit_all');
+        $this->actingAs($agent->fresh())->patchJson(route('dashboard.viewings.notes', $theirViewing), ['notes' => 'ملاحظة'])->assertOk();
+        $this->actingAs($agent->fresh())->get(route('dashboard.clients.show', $theirs))->assertOk()->assertSee('تعديل البيانات');
+    }
+
+    public function test_clients_edit_all_migration_goes_to_roles_that_edit_clients(): void
+    {
+        $sales = Role::create(['name' => 'sales-agent', 'guard_name' => 'web']);
+        $viewer = Role::create(['name' => 'accountant', 'guard_name' => 'web']);
+        $sales->givePermissionTo($this->permissions(['clients.view', 'clients.edit']));
+        $viewer->givePermissionTo($this->permissions(['clients.view']));
+
+        (require database_path('migrations/2026_11_29_000003_add_clients_edit_all_permission.php'))->up();
+
+        $this->assertTrue($sales->fresh()->hasPermissionTo('clients.edit_all'));
+        $this->assertFalse($viewer->fresh()->hasPermissionTo('clients.edit_all'));
+    }
+
     public function test_migration_keeps_existing_roles_working_as_before(): void
     {
         $sales = Role::create(['name' => 'sales-agent', 'guard_name' => 'web']);
@@ -248,7 +313,7 @@ class OwnershipPermissionsTest extends TestCase
 
         $this->actingAs($admin)->get(route('dashboard.permissions.index', ['role' => $role->id]))->assertOk()
             ->assertSee('تعديل كل العقارات')->assertSee('تغيير مندوب المبيعات للعقار')->assertSee('عرض مالك العقار')
-            ->assertSee('عرض كل الزيارات الميدانية')->assertSee('عرض كل المهام')
+            ->assertSee('عرض كل الزيارات الميدانية')->assertSee('عرض كل المهام')->assertSee('تعديل كل العملاء')
             ->assertSee('value="tasks.view_all"', false);
 
         $this->actingAs($admin)->put(route('dashboard.permissions.update'), [

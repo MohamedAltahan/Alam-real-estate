@@ -9,7 +9,7 @@ class LogInteractionRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return $this->user()->can('clients.edit');
+        return $this->user()->can('manage-client', $this->route('client'));
     }
 
     public function rules(): array

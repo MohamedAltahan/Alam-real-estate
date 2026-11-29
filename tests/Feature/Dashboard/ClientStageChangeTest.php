@@ -30,7 +30,7 @@ class ClientStageChangeTest extends TestCase
     {
         parent::setUp();
 
-        $this->user = $this->userWith(['clients.view', 'clients.view_all', 'clients.edit', 'clients.assign']);
+        $this->user = $this->userWith(['clients.view', 'clients.view_all', 'clients.edit', 'clients.edit_all', 'clients.assign']);
 
         foreach ([['new', 'طلب جديد', 0], ['viewing', 'معاينة العقار', 2], ['closed_won', 'ربح', 3], ['closed_lost', 'خسارة', 4]] as [$key, $name, $order]) {
             ClientStage::firstOrCreate(['key' => $key], ['name' => ['ar' => $name, 'en' => $key], 'color' => '#2E7D5B', 'sort_order' => $order, 'is_active' => true]);

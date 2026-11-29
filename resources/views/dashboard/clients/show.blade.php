@@ -58,7 +58,7 @@
                             @endif
                             <div class="flex flex-wrap items-center gap-2 mt-1.5">
                                 {{-- من يملك التعديل يرى الحالة في قائمتها بجوار «ملفات العميل» --}}
-                                @cannot('clients.edit')
+                                @cannot('manage-client', $client)
                                     @if ($client->stage)<span class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium" style="color: {{ $client->stage->color }}; background-color: {{ $client->stage->color }}1a"><span class="w-1.5 h-1.5 rounded-full" style="background: {{ $client->stage->color }}"></span>{{ $client->stage->name }}</span>@endif
                                 @endcannot
                                 @if ($client->type)<span class="text-xs text-gray-500 bg-gray-100 rounded-full px-2.5 py-1">{{ $client->type->name }}</span>@endif
@@ -66,14 +66,14 @@
                         </div>
                     </div>
                     <div class="flex flex-wrap items-center gap-2">
-                        @can('clients.edit')
+                        @can('manage-client', $client)
                             @include('dashboard.clients._stage', ['client' => $client, 'stages' => $stages])
                         @endcan
                         <button type="button" @click="$dispatch('open-modal', 'client-files')" class="inline-flex items-center gap-1.5 rounded-full border border-gray-200 hover:bg-gray-50 text-sm text-gray-700 px-4 py-2">
                             ملفات العميل
                             <span class="grid place-items-center min-w-5 h-5 px-1.5 rounded-full bg-primary-900 text-white text-[11px] font-bold">{{ count($files) }}</span>
                         </button>
-                        @can('clients.edit')<button type="button" @click="editOpen = true" class="inline-flex items-center gap-1.5 rounded-full border border-gray-200 hover:bg-gray-50 text-sm text-gray-700 px-4 py-2">تعديل البيانات</button>@endcan
+                        @can('manage-client', $client)<button type="button" @click="editOpen = true" class="inline-flex items-center gap-1.5 rounded-full border border-gray-200 hover:bg-gray-50 text-sm text-gray-700 px-4 py-2">تعديل البيانات</button>@endcan
                         @if ($client->phone)<a href="https://wa.me/{{ $client->whatsapp_number }}" target="_blank" rel="noopener" class="rounded-full bg-success/10 text-success hover:bg-success/20 text-sm px-4 py-2 font-medium">واتساب</a>@endif
                     </div>
                 </div>
@@ -113,7 +113,7 @@
             <section class="rounded-card bg-white border border-gray-100 shadow-sm p-6">
                 <div class="flex items-center justify-between gap-3 mb-4">
                     <h3 class="font-bold text-ink">المعاينات <span class="text-gray-400 font-normal text-sm">({{ $client->viewings->count() }})</span></h3>
-                    @can('clients.edit')<button type="button" @click="editOpen = true" class="text-sm text-primary-700 font-semibold hover:underline">إضافة / تعديل المعاينات</button>@endcan
+                    @can('manage-client', $client)<button type="button" @click="editOpen = true" class="text-sm text-primary-700 font-semibold hover:underline">إضافة / تعديل المعاينات</button>@endcan
                 </div>
                 @if ($client->viewings->isEmpty())
                     <p class="text-center text-sm text-gray-400 py-6">لا توجد معاينات مسجلة.</p>
@@ -164,7 +164,7 @@
             {{-- ===== سجل التواصل ===== --}}
             <section class="rounded-card bg-white border border-gray-100 shadow-sm p-6">
                 <h3 class="font-bold text-ink mb-4">سجل التواصل <span class="text-gray-400 font-normal text-sm">({{ $client->interactions->count() }})</span></h3>
-                @can('clients.edit')
+                @can('manage-client', $client)
                     @php
                         // تغيير الحالة مع التواصل بنفس قواعد قائمة الحالة: «ربح» يختار العقار من معاينات العميل
                         $interactionStage = [
@@ -234,7 +234,7 @@
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-gray-400 shrink-0"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><path d="M15 3h6v6"/><path d="M10 14 21 3"/></svg>
                 </a>
             @empty
-                <p class="text-center text-sm text-gray-400 py-10">لا توجد ملفات مرفوعة لهذا العميل.@can('clients.edit') أضفها من «تعديل البيانات».@endcan</p>
+                <p class="text-center text-sm text-gray-400 py-10">لا توجد ملفات مرفوعة لهذا العميل.@can('manage-client', $client) أضفها من «تعديل البيانات».@endcan</p>
             @endforelse
         </div>
     </x-modal>
@@ -242,7 +242,7 @@
     @include('dashboard.viewings._wa-modal')
     @include('dashboard.viewings._notes-modal')
 
-    @can('clients.edit')
+    @can('manage-client', $client)
         <div x-show="editOpen" x-cloak class="fixed inset-0 z-50 flex items-center justify-center p-3" role="dialog" @keydown.escape.window="editOpen = false">
             <div class="absolute inset-0 bg-primary-950/50" @click="editOpen = false"></div>
             <div class="relative w-full max-w-[min(96vw,88rem)] bg-white rounded-card shadow-2xl max-h-[94vh] overflow-y-auto">

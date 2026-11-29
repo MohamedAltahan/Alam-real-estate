@@ -117,7 +117,7 @@
                     @can('clients.create')
                         @unless ($req->isConverted())
                             <button type="button"
-                                    @click="startConvert({{ $req->id }}, @js($req->name), @js($req->phone), @js($req->email), @js(($dup = $duplicates[$req->id] ?? null) ? ['id' => $dup->id, 'name' => $dup->name, 'phone' => $dup->full_phone] : null))"
+                                    @click="startConvert({{ $req->id }}, @js($req->name), @js($req->phone), @js($req->email), @js(($dup = $duplicates[$req->id] ?? null) ? ['id' => $dup->id, 'name' => $dup->name, 'phone' => $dup->full_phone, 'linkable' => $dup->managedBy(auth()->user())] : null))"
                                     class="flex-1 inline-flex items-center justify-center gap-1.5 rounded-full bg-accent-500 hover:bg-accent-400 text-primary-900 text-xs font-bold py-2 transition">
                                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6M22 11h-6"/></svg>
                                 تحويل لعميل
@@ -228,11 +228,13 @@
                             <span x-text="convert.duplicate?.name"></span> —
                             <span dir="ltr" x-text="convert.duplicate?.phone"></span>
                         </p>
-                        <label class="flex items-center gap-2 text-sm text-ink cursor-pointer select-none">
+                        {{-- الربط يعدّل العميل الموجود: لعميله فقط ما لم يملك «تعديل كل العملاء» --}}
+                        <label x-show="convert.duplicate?.linkable" class="flex items-center gap-2 text-sm text-ink cursor-pointer select-none">
                             <input type="checkbox" x-model="convert.useExisting">
                             اربط الطلب بالعميل الموجود بدل إنشاء عميل جديد
                         </label>
-                        <input type="hidden" name="existing_client_id" :value="convert.useExisting ? convert.duplicate?.id : ''">
+                        <p x-show="! convert.duplicate?.linkable" class="text-xs text-gray-500">العميل مسجَّل لمندوب آخر — لا يمكنك ربط الطلب به.</p>
+                        <input type="hidden" name="existing_client_id" :value="convert.useExisting && convert.duplicate?.linkable ? convert.duplicate?.id : ''">
                     </div>
                 </template>
 

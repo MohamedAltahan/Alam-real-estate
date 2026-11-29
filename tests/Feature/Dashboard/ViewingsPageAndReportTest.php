@@ -113,7 +113,7 @@ class ViewingsPageAndReportTest extends TestCase
     public function test_notes_can_be_edited_inline_with_permission_and_are_audited(): void
     {
         $viewer = $this->userWith(['clients.view', 'clients.view_all']);
-        $editor = $this->userWith(['clients.view', 'clients.view_all', 'clients.edit', 'clients.assign']);
+        $editor = $this->userWith(['clients.view', 'clients.view_all', 'clients.edit', 'clients.edit_all', 'clients.assign']);
         $viewing = $this->viewing('عميل الملاحظة', null, now()->addDay());
 
         // المحرّر يرى زر الملاحظة بحمولته، والمشاهد يرى النص فقط
@@ -141,7 +141,7 @@ class ViewingsPageAndReportTest extends TestCase
     public function test_updating_the_outcome_requires_edit_permission_and_is_audited(): void
     {
         $viewer = $this->userWith(['clients.view', 'clients.view_all']);
-        $editor = $this->userWith(['clients.view', 'clients.view_all', 'clients.edit', 'clients.assign']);
+        $editor = $this->userWith(['clients.view', 'clients.view_all', 'clients.edit', 'clients.edit_all', 'clients.assign']);
         $viewing = $this->viewing('عميل النتيجة', null, now()->addDay());
 
         $this->actingAs($viewer)->patch(route('dashboard.viewings.outcome', $viewing), ['outcome' => 'interested'])->assertForbidden();

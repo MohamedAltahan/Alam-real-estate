@@ -105,7 +105,8 @@ class ClientController extends Controller
 
     public function destroy(Client $client): RedirectResponse
     {
-        abort_unless(auth()->user()->can('clients.delete'), 403);
+        // عميله فقط ما لم يملك «تعديل كل العملاء»
+        abort_unless(auth()->user()->can('clients.delete') && $client->managedBy(auth()->user()), 403);
 
         $this->clients->delete($client);
 
@@ -124,7 +125,7 @@ class ClientController extends Controller
     /** قائمة «حالة الطلب» في صفحة العميل — «ربح» يحمل العقار المختار من المعاينات */
     public function updateStage(Request $request, Client $client): RedirectResponse
     {
-        abort_unless($request->user()->can('clients.edit'), 403);
+        abort_unless($request->user()->can('manage-client', $client), 403);
 
         $data = $request->validate([
             'stage_id' => ['required', Rule::exists('client_stages', 'id')->where('is_active', true)],

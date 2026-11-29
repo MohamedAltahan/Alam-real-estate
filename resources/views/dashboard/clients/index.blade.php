@@ -438,14 +438,15 @@
                                     </td>
                                     <td class="px-4 py-3">
                                         <div class="flex items-center gap-1">
-                                            @can('clients.delete')
+                                            {{-- الحذف: عميله فقط ما لم يملك «تعديل كل العملاء» --}}
+                                            @if (auth()->user()->can('clients.delete') && $c->managedBy(auth()->user()))
                                                 <button
                                                     @click.stop="delOpen = true; delAction = '{{ route('dashboard.clients.destroy', $c) }}'; delName = @js($c->name)"
                                                     class="grid place-items-center w-8 h-8 rounded-full text-danger hover:bg-danger/10 transition"
                                                     title="حذف">
                                                     <x-icon.trash />
                                                 </button>
-                                            @endcan
+                                            @endif
                                         </div>
                                     </td>
                                 </tr>

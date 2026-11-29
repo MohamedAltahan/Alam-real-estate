@@ -10,7 +10,7 @@
     use App\Models\ClientViewing;
     use App\Support\WhatsAppTemplates;
 
-    $canSend = auth()->user()?->can('clients.edit') ?? false;
+    $canSend = auth()->user()?->can('manage-client', $viewing->client) ?? false;
     $decided = $viewing->outcome !== ClientViewing::OUTCOME_PENDING;
     $steps = [
         [

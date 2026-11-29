@@ -109,6 +109,11 @@ class ContactRequestController extends Controller
             'notes' => ['nullable', 'string'],
         ]);
 
+        // الربط بعميل قائم يعدّله (تفاعل + عقار مطلوب): عميله فقط ما لم يملك «تعديل كل العملاء»
+        if (! empty($data['existing_client_id'])) {
+            abort_unless(Client::findOrFail($data['existing_client_id'])->managedBy($request->user()), 403);
+        }
+
         // بدون «تغيير مندوب المبيعات للعميل»: العميل الجديد باسم مندوب المبيعات الذي حوّله
         if (! $request->user()->can('clients.assign')) {
             $data['agent_id'] = $request->user()->is_agent ? $request->user()->id : null;

@@ -107,6 +107,17 @@ class Client extends Model implements HasMedia
         return $query->where(fn ($q) => $q->where('agent_id', $user->id)->orWhere('recorded_by', $user->id));
     }
 
+    /**
+     * عميل المستخدم: المسجَّل باسمه كمندوب مبيعات أو الذي أضافه — أو أي عميل مع «تعديل كل العملاء».
+     * (صلاحية الفعل نفسه «العملاء: تعديل/حذف» تُفحص بجانبه — راجع بوابة manage-client)
+     */
+    public function managedBy(?User $user): bool
+    {
+        return $user !== null && ($user->can('clients.edit_all')
+            || (int) $this->agent_id === (int) $user->id
+            || (int) $this->recorded_by === (int) $user->id);
+    }
+
     /** الطلبات المميزة — تبويب في شاشة طلبات التواصل */
     public function scopeFeatured($query)
     {

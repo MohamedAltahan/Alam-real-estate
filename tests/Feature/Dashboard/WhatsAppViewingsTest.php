@@ -153,7 +153,7 @@ class WhatsAppViewingsTest extends TestCase
     {
         $this->connectedInstance();
         Http::fake(['*/messages/send' => Http::response(['id' => 123, 'status' => 'queued', 'delay_ms' => 2400], 202)]);
-        $user = $this->userWith(['clients.view', 'clients.view_all', 'clients.edit', 'clients.assign']);
+        $user = $this->userWith(['clients.view', 'clients.view_all', 'clients.edit', 'clients.edit_all', 'clients.assign']);
 
         // زر الإرسال يحمل المسؤولين المختارين (بترتيب مسؤولي المالك) ثم الحارس بصفاتهم ونص القالب معبّأً
         $payload = app(WhatsAppService::class)->sendPayload($this->viewing->load('property.responsibles', 'client.agent'), WhatsAppTemplates::KIND_OWNER);
@@ -210,7 +210,7 @@ class WhatsAppViewingsTest extends TestCase
     public function test_targeted_properties_panel_carries_the_outcome_select_and_whatsapp_buttons(): void
     {
         $this->connectedInstance();
-        $editor = $this->userWith(['clients.view', 'clients.view_all', 'clients.edit', 'clients.assign']);
+        $editor = $this->userWith(['clients.view', 'clients.view_all', 'clients.edit', 'clients.edit_all', 'clients.assign']);
 
         // القائمة لم تعد تحمل الحمولات — النافذة تُجلب عند الفتح
         $this->actingAs($editor)->get(route('dashboard.clients.index'))
@@ -249,7 +249,7 @@ class WhatsAppViewingsTest extends TestCase
     {
         $this->connectedInstance();
         Http::fake(['*/messages/send' => Http::response(['error' => 'Hourly limit reached'], 429)]);
-        $user = $this->userWith(['clients.view', 'clients.view_all', 'clients.edit', 'clients.assign']);
+        $user = $this->userWith(['clients.view', 'clients.view_all', 'clients.edit', 'clients.edit_all', 'clients.assign']);
 
         $this->actingAs($user)->post(route('dashboard.viewings.whatsapp', $this->viewing), [
             'kind' => WhatsAppTemplates::KIND_OWNER, 'to' => '96555110000', 'body' => 'نص',
@@ -265,7 +265,7 @@ class WhatsAppViewingsTest extends TestCase
     public function test_sending_requires_a_connected_number_and_a_listed_recipient(): void
     {
         Http::fake();
-        $user = $this->userWith(['clients.view', 'clients.view_all', 'clients.edit', 'clients.assign']);
+        $user = $this->userWith(['clients.view', 'clients.view_all', 'clients.edit', 'clients.edit_all', 'clients.assign']);
 
         // رقم من خارج القائمة
         $this->actingAs($user)->post(route('dashboard.viewings.whatsapp', $this->viewing), [
@@ -291,7 +291,7 @@ class WhatsAppViewingsTest extends TestCase
     {
         $this->connectedInstance();
         Http::fake(['*/messages/send' => Http::response(['id' => 7, 'status' => 'queued'], 202)]);
-        $user = $this->userWith(['clients.view', 'clients.view_all', 'clients.edit', 'clients.assign', 'properties.view_owner']);
+        $user = $this->userWith(['clients.view', 'clients.view_all', 'clients.edit', 'clients.edit_all', 'clients.assign', 'properties.view_owner']);
 
         $this->actingAs($user)->post(route('dashboard.viewings.whatsapp', $this->viewing), [
             'kind' => WhatsAppTemplates::KIND_CLIENT, 'to' => '96555110000', 'body' => 'النتيجة',

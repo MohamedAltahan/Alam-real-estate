@@ -43,7 +43,7 @@ class ViewingController extends Controller
     /** تعديل ملاحظة المعاينة من الجداول دون الدخول إليها (JSON للنافذة، أو رجوع مع رسالة) */
     public function updateNotes(Request $request, ClientViewing $viewing): JsonResponse|RedirectResponse
     {
-        abort_unless($request->user()->can('clients.edit'), 403);
+        abort_unless($request->user()->can('manage-client', $viewing->client), 403);
 
         $data = $request->validate(['notes' => ['nullable', 'string', 'max:2000']], [], ['notes' => 'الملاحظة']);
 
@@ -58,7 +58,7 @@ class ViewingController extends Controller
 
     public function updateOutcome(Request $request, ClientViewing $viewing): RedirectResponse
     {
-        abort_unless($request->user()->can('clients.edit'), 403);
+        abort_unless($request->user()->can('manage-client', $viewing->client), 403);
 
         $data = $request->validate([
             'outcome' => ['required', Rule::in(array_keys(ClientFields::OUTCOMES))],
@@ -73,7 +73,7 @@ class ViewingController extends Controller
     /** إرسال رسالة معاينة عبر واتساب: تفاصيل العميل لأحد أرقام المالك، أو المتابعة للعميل */
     public function sendWhatsApp(Request $request, ClientViewing $viewing, WhatsAppService $whatsapp): RedirectResponse
     {
-        abort_unless($request->user()->can('clients.edit'), 403);
+        abort_unless($request->user()->can('manage-client', $viewing->client), 403);
 
         $data = $request->validate([
             'kind' => ['required', Rule::in(array_keys(WhatsAppTemplates::KINDS))],

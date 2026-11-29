@@ -30,7 +30,7 @@ class ClientStageViewingsLinkTest extends TestCase
         parent::setUp();
 
         $this->user = User::factory()->create();
-        foreach (['clients.view', 'clients.view_all', 'clients.create', 'clients.edit', 'clients.assign'] as $name) {
+        foreach (['clients.view', 'clients.view_all', 'clients.create', 'clients.edit', 'clients.edit_all', 'clients.assign'] as $name) {
             $this->user->givePermissionTo(Permission::firstOrCreate(['name' => $name, 'guard_name' => 'web']));
         }
 
