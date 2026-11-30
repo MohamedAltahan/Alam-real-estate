@@ -63,11 +63,9 @@
                 @enderror
             </div>
 
-            <div class="flex items-center justify-between">
-                <label class="flex items-center gap-2 text-sm text-gray-600 cursor-pointer select-none">
-                    <input type="checkbox" name="remember">
-                    تذكّرني
-                </label>
+            {{-- «تذكّرني» دائماً: لا خروج تلقائي — المستخدم يبقى داخلاً حتى يسجّل الخروج بنفسه --}}
+            <input type="hidden" name="remember" value="1">
+            <div class="flex items-center justify-end">
                 <a href="{{ route('password.request') }}" class="text-sm font-medium text-primary-600 hover:text-primary-800">
                     نسيت كلمة المرور؟
                 </a>
