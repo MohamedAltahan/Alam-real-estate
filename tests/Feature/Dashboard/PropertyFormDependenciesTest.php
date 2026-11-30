@@ -42,7 +42,7 @@ class PropertyFormDependenciesTest extends TestCase
         parent::setUp();
 
         $this->user = User::factory()->create();
-        foreach (['properties.view', 'properties.view_commission', 'properties.view_owner', 'properties.create', 'properties.edit', 'properties.edit_all', 'properties.assign'] as $name) {
+        foreach (['properties.view', 'properties.view_commission', 'properties.view_owner', 'properties.create', 'properties.edit', 'properties.edit_all', 'properties.assign', 'properties.change_status'] as $name) {
             $this->user->givePermissionTo(Permission::firstOrCreate(['name' => $name, 'guard_name' => 'web']));
         }
 

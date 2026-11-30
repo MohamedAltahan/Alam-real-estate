@@ -101,6 +101,11 @@ class PropertyController extends Controller
         if (! $user->can('properties.assign')) {
             $data['agent_id'] = $user->is_agent ? $user->id : null;
         }
+        // بدون «تغيير حالة العقار»: العقار الجديد «قيد التدقيق» حتى تراجعه الإدارة
+        if (! $user->can('properties.change_status')) {
+            $data['status_id'] = PropertyStatus::reviewId()
+                ?? PropertyStatus::where('is_active', true)->orderBy('sort_order')->value('id');
+        }
         // بدون «عرض مالك العقار» قسم المالك مخفي: لا مالك ولا مسؤولين (الزيارة الميدانية تحدّد مالكها بنفسها)
         if (! Property::ownerVisible()) {
             $data['owner_id'] = null;
@@ -130,7 +135,7 @@ class PropertyController extends Controller
     public function edit(Property $property): View
     {
         $this->authorizeManage($property, 'properties.edit');
-        $property->load('amenities', 'media', 'responsibles', 'agent');
+        $property->load('amenities', 'media', 'responsibles', 'agent', 'status');
 
         return view('dashboard.properties.form', $this->formData($property));
     }
@@ -147,6 +152,9 @@ class PropertyController extends Controller
         }
         if (! $user->can('properties.assign')) {
             unset($data['agent_id']);
+        }
+        if (! $user->can('properties.change_status')) {
+            unset($data['status_id']);
         }
         if (! Property::ownerVisible()) {
             unset($data['owner_id']);
@@ -224,6 +232,7 @@ class PropertyController extends Controller
     public function updateStatus(Request $request, Property $property): JsonResponse
     {
         $this->authorizeManage($property, 'properties.edit');
+        abort_unless($request->user()->can('properties.change_status'), 403);
 
         $data = $request->validate([
             'status_id' => ['required', Rule::exists('property_statuses', 'id')->where('is_active', true)],
@@ -361,7 +370,8 @@ class PropertyController extends Controller
             'purpose' => ['required', 'in:sale,rent'],
             'price' => ['required', 'numeric', 'min:0'],
             'price_period' => ['nullable', 'in:monthly,yearly'],
-            'status_id' => ['required', 'exists:property_statuses,id'],
+            // بلا «تغيير حالة العقار» الخانة مخفية والحالة تُفرض (قيد التدقيق) أو تبقى كما هي
+            'status_id' => [$request->user()->can('properties.change_status') ? 'required' : 'nullable', 'exists:property_statuses,id'],
             'owner_id' => ['nullable', 'exists:property_owners,id'],
             'owner_commission_rate' => ['nullable', 'numeric', 'min:0', 'max:999.99'], // قد تتجاوز 100% (مثل شهر ونصف إيجار) — حدّها سعة العمود decimal(5,2)
             'agent_id' => ['nullable', 'exists:users,id'],
@@ -424,7 +434,7 @@ class PropertyController extends Controller
             'purpose' => $v['purpose'],
             'price' => $v['price'],
             'price_period' => $v['purpose'] === 'rent' ? ($v['price_period'] ?? 'monthly') : null,
-            'status_id' => $v['status_id'],
+            'status_id' => $v['status_id'] ?? null,
             'owner_id' => $v['owner_id'] ?? null,
             'owner_commission_rate' => $v['owner_commission_rate'] ?? null,
             'agent_id' => $v['agent_id'] ?? null,

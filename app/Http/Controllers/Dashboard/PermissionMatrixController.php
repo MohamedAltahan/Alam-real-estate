@@ -121,6 +121,12 @@ class PermissionMatrixController extends Controller
             'hint' => 'بدونها لا يستطيع اختيار أو تغيير مندوب العقار؛ والعقار الذي يضيفه مندوب المبيعات يُسجَّل باسمه تلقائياً.',
             'base' => 'properties.edit',
         ],
+        'properties.change_status' => [
+            'module' => 'properties',
+            'label' => 'تغيير حالة العقار',
+            'hint' => 'بدونها يُضاف العقار الجديد بحالة «قيد التدقيق» تلقائياً، ولا يغيّر المستخدم حالة أي عقار (متاح/مباع...) — يبقى تعديل باقي بيانات العقار حسب صلاحية التعديل.',
+            'base' => 'properties.edit',
+        ],
         'properties.view_owner' => [
             'module' => 'properties',
             'label' => 'عرض مالك العقار',

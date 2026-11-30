@@ -116,7 +116,17 @@
                     @error('area_id')<p class="mt-1 text-xs text-danger">{{ $message }}</p>@enderror
                 </div>
 
-                <x-select label="الحالة" name="status_id" required :options="$statuses->pluck('name', 'id')" :selected="$property->status_id" />
+                @can('properties.change_status')
+                    <x-select label="الحالة" name="status_id" required :options="$statuses->pluck('name', 'id')" :selected="$property->status_id" />
+                @else
+                    {{-- بلا «تغيير حالة العقار»: للعرض فقط — الجديد «قيد التدقيق» حتى تراجعه الإدارة --}}
+                    <div>
+                        <label class="{{ $labelCls }}">الحالة</label>
+                        <div class="{{ $inputCls }} bg-gray-100 text-gray-600 cursor-not-allowed" title="لا تملك صلاحية تغيير حالة العقار">
+                            {{ $property->exists ? ($property->status?->name ?? '—') : ($statuses->firstWhere('key', \App\Models\PropertyStatus::KEY_REVIEW)?->name ?? 'قيد التدقيق') }}
+                        </div>
+                    </div>
+                @endcan
 
                 <div>
                     <label class="{{ $labelCls }}">الغرض <span class="text-danger">*</span></label>

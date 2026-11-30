@@ -20,6 +20,7 @@
     $me = auth()->user();
     $canEdit = $me->can('properties.edit');
     $canDelete = $me->can('properties.delete');
+    $canChangeStatus = $me->can('properties.change_status');
 @endphp
 
 @section('content')
@@ -186,7 +187,7 @@
                                 <span class="inline-flex items-center gap-1.5 {{ $p->views_count ? 'text-ink font-semibold' : 'text-gray-300' }}"><svg class="text-gray-400" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>{{ number_format($p->views_count) }}</span>
                             </td>
                             <td class="px-4 py-3">
-                                @if ($canEdit && $canManage)
+                                @if ($canEdit && $canManage && $canChangeStatus)
                                     {{-- تغيير الحالة من الجدول مباشرة (property-status.js) — النقر لا يفتح العقار --}}
                                     <span class="relative inline-flex items-center rounded-full" @click.stop
                                           style="color: {{ $p->status?->color ?? '#6B7280' }}; background-color: {{ ($p->status?->color ?? '#6B7280') }}1a;">

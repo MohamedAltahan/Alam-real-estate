@@ -34,7 +34,7 @@ class OwnershipPermissionsTest extends TestCase
 
     public function test_without_edit_all_an_agent_changes_only_their_own_properties(): void
     {
-        $agent = $this->userWith(['properties.view', 'properties.edit', 'properties.delete'], ['is_agent' => true]);
+        $agent = $this->userWith(['properties.view', 'properties.edit', 'properties.delete', 'properties.change_status'], ['is_agent' => true]);
         $other = User::factory()->create(['is_agent' => true]);
         $status = PropertyStatus::create(['name' => ['ar' => 'متاح', 'en' => 'Available'], 'key' => 'available']);
 
@@ -101,6 +101,36 @@ class OwnershipPermissionsTest extends TestCase
         $this->actingAs($agent->fresh())->put(route('dashboard.properties.update', $property), $this->payload($lookups, ['agent_id' => $other->id]))
             ->assertSessionHasNoErrors();
         $this->assertSame($other->id, (int) $property->fresh()->agent_id);
+    }
+
+    public function test_without_change_status_new_properties_start_under_review_and_the_status_is_locked(): void
+    {
+        $agent = $this->userWith(['properties.view', 'properties.create', 'properties.edit', 'properties.edit_all'], ['is_agent' => true]);
+        $lookups = $this->lookups();
+        $review = PropertyStatus::create(['name' => ['ar' => 'قيد التدقيق', 'en' => 'Under Review'], 'key' => 'review']);
+        $sold = PropertyStatus::create(['name' => ['ar' => 'مباع', 'en' => 'Sold'], 'key' => 'sold']);
+
+        $this->actingAs($agent)->get(route('dashboard.properties.create'))->assertOk()
+            ->assertDontSee('name="status_id"', false)->assertSee('قيد التدقيق');
+
+        // يحاول إضافته «متاح» ⇒ يُسجَّل «قيد التدقيق»
+        $this->actingAs($agent)->post(route('dashboard.properties.store'), $this->payload($lookups))->assertSessionHasNoErrors();
+        $property = Property::latest('id')->firstOrFail();
+        $this->assertSame((int) $review->id, (int) $property->status_id);
+
+        // ولا يغيّر الحالة: لا من فورم التعديل (باقي البيانات تُحفظ) ولا من القائمة
+        $this->actingAs($agent)->put(route('dashboard.properties.update', $property), $this->payload($lookups, ['status_id' => $sold->id, 'price' => 2000]))
+            ->assertSessionHasNoErrors();
+        $this->assertSame((int) $review->id, (int) $property->fresh()->status_id);
+        $this->assertEquals(2000, $property->fresh()->price);
+        $this->actingAs($agent)->patchJson(route('dashboard.properties.status', $property), ['status_id' => $sold->id])->assertForbidden();
+        $this->actingAs($agent)->get(route('dashboard.properties.index'))->assertOk()->assertDontSee('data-property-status=', false);
+
+        // مع الصلاحية: يختار الحالة ويغيّرها
+        $this->grant($agent, 'properties.change_status');
+        $this->actingAs($agent->fresh())->patchJson(route('dashboard.properties.status', $property), ['status_id' => $lookups['status']->id])->assertOk();
+        $this->assertSame((int) $lookups['status']->id, (int) $property->fresh()->status_id);
+        $this->actingAs($agent->fresh())->get(route('dashboard.properties.create'))->assertOk()->assertSee('name="status_id"', false);
     }
 
     public function test_without_view_owner_the_owner_name_is_hidden_everywhere_and_kept_on_save(): void
