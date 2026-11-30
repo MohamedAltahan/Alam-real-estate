@@ -24,6 +24,10 @@ class User extends Authenticatable implements HasMedia
     /** صلاحية تغيير المستخدم لكلمة مروره (تفصيلية — تُدار من مصفوفة الصلاحيات) */
     public const CHANGE_PASSWORD = 'account.change_password';
 
+    public const SUSPENDED = 'suspended';
+
+    public const SUSPENDED_MESSAGE = 'حسابك موقوف — تواصل مع إدارة النظام.';
+
     protected $fillable = [
         'name', 'email', 'password',
         'phone', 'civil_id', 'job_title', 'status',
@@ -139,5 +143,11 @@ class User extends Authenticatable implements HasMedia
     public function scopeAgents($query)
     {
         return $query->where('is_agent', true);
+    }
+
+    /** «موقوف» من شاشة المشرفين: لا يدخل، ويُخرَج فوراً إن كان داخلاً */
+    public function isSuspended(): bool
+    {
+        return $this->status === self::SUSPENDED;
     }
 }

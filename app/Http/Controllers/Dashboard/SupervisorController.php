@@ -77,6 +77,11 @@ class SupervisorController extends Controller
             throw ValidationException::withMessages(['password' => 'لا تملك صلاحية تغيير كلمة المرور الخاصة بك.']);
         }
 
+        // الموقوف يُخرَج فوراً — فلا يوقف المستخدم حسابه هو (كما لا يحذفه)
+        if ($data['status'] === User::SUSPENDED && $supervisor->is($request->user())) {
+            throw ValidationException::withMessages(['status' => 'لا يمكنك إيقاف حسابك.']);
+        }
+
         $previousRole = $supervisor->roles->first()?->name;
 
         $supervisor->fill([
