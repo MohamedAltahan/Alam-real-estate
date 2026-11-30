@@ -170,6 +170,56 @@ class WatermarkTest extends TestCase
         $images->each(fn (Media $media) => $this->assertWatermarked($media->fresh(), 1300, 800));
     }
 
+    public function test_each_property_can_turn_the_watermark_off_and_back_on(): void
+    {
+        $this->saveWatermark(enabled: true, position: 'bottom-right', size: 'large');
+        $editor = $this->userWith(['properties.view', 'properties.edit', 'properties.edit_all']);
+        $property = $this->makeProperty();
+        $image = $property->addMedia($this->plainImagePath())->toMediaCollection('gallery');
+        $this->assertWatermarked($image, 1300, 800);
+
+        $this->actingAs($editor)->get(route('dashboard.properties.edit', $property))->assertOk()
+            ->assertSee('تطبيق العلامة المائية على صور هذا العقار')
+            ->assertSee('name="watermark" value="1" checked', false);
+
+        $payload = fn (int $on) => [
+            'title' => ['ar' => 'عقار'], 'area_id' => $property->area_id, 'category_id' => $property->category_id,
+            'unit_type_id' => $property->unit_type_id, 'purpose' => 'sale', 'price' => 100000,
+            'status_id' => $property->status_id, 'watermark' => $on,
+        ];
+
+        // إيقافها: تُزال من الصور الحالية (من الأصل)، والصور الجديدة تُرفع بدونها
+        $this->actingAs($editor)->put(route('dashboard.properties.update', $property), $payload(0))
+            ->assertSessionHasNoErrors()
+            ->assertSessionHas('success', 'تم تحديث العقار وإزالة العلامة المائية من صوره.');
+        $this->assertFalse($property->fresh()->watermark);
+        $this->assertPlain($image->fresh(), 1300, 800);
+        $this->assertPlain($property->fresh()->addMedia($this->plainImagePath())->toMediaCollection('gallery'), 1300, 800);
+
+        // إعادتها
+        $this->actingAs($editor)->put(route('dashboard.properties.update', $property), $payload(1))->assertSessionHasNoErrors();
+        $this->assertTrue($property->fresh()->watermark);
+        $this->assertWatermarked($image->fresh(), 1300, 800);
+    }
+
+    public function test_watermark_option_is_hidden_and_kept_when_the_watermark_is_off(): void
+    {
+        $this->saveWatermark(enabled: false, position: 'bottom-right', size: 'large');
+        $editor = $this->userWith(['properties.view', 'properties.edit', 'properties.edit_all']);
+        $property = $this->makeProperty();
+        $property->update(['watermark' => false]);
+
+        $this->actingAs($editor)->get(route('dashboard.properties.edit', $property))->assertOk()
+            ->assertDontSee('تطبيق العلامة المائية على صور هذا العقار');
+
+        // الحفظ بلا الخانة لا يغيّر اختيار العقار
+        $this->actingAs($editor)->put(route('dashboard.properties.update', $property), [
+            'title' => ['ar' => 'عقار'], 'area_id' => $property->area_id, 'category_id' => $property->category_id,
+            'unit_type_id' => $property->unit_type_id, 'purpose' => 'sale', 'price' => 100000, 'status_id' => $property->status_id,
+        ])->assertSessionHasNoErrors()->assertSessionHas('success', 'تم تحديث العقار.');
+        $this->assertFalse($property->fresh()->watermark);
+    }
+
     // ===== Helpers =====
 
     private function userWith(array $permissions): User

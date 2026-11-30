@@ -6,9 +6,14 @@ use App\Models\Property;
 use App\Models\PublishingChannel;
 use App\Models\User;
 use App\Support\PropertyFields;
+use App\Support\Watermark;
 use Carbon\Carbon;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Spatie\MediaLibrary\Conversions\FileManipulator;
+use Spatie\MediaLibrary\MediaCollections\Models\Media;
+use Throwable;
 
 /**
  * منطق العقارات المشترك (API-first) — يخدم الداشبورد والـ API.
@@ -119,6 +124,39 @@ class PropertyService
     {
         $property->forceFill(['deleted_by' => auth()->id()])->saveQuietly();
         $property->delete();
+    }
+
+    /**
+     * بعد تغيير «تطبيق العلامة المائية» لعقار: تُعاد نسخة العرض (web) لصوره من الأصل
+     * (الأصل بلا علامة دائماً) — فتُضاف العلامة أو تُزال. بلا علامة مفعّلة عموماً لا شيء يتغيّر.
+     *
+     * @param  array<int, int>|null  $mediaIds  صور بعينها (الموجودة قبل الحفظ) — null = كل صوره
+     * @return int عدد الصور التي تعذّر تحديثها
+     */
+    public function refreshWatermark(Property $property, ?array $mediaIds = null): int
+    {
+        if (! Watermark::active()) {
+            return 0;
+        }
+
+        @set_time_limit(120);
+        $failed = 0;
+
+        $property->media()
+            ->whereIn('collection_name', Watermark::COLLECTIONS)
+            ->when($mediaIds !== null, fn ($q) => $q->whereIn('id', $mediaIds))
+            ->get()
+            ->each(function (Media $media) use (&$failed) {
+                try {
+                    app(FileManipulator::class)->createDerivedFiles($media, [Property::WEB_CONVERSION]);
+                } catch (Throwable $e) {
+                    // أصل مفقود أو تالف — نكمل الباقي ولا نُفشل الحفظ
+                    $failed++;
+                    Log::warning('Property watermark refresh failed', ['media_id' => $media->id, 'error' => $e->getMessage()]);
+                }
+            });
+
+        return $failed;
     }
 
     /** استرجاع عقار من الأرشيف — يعود كما كان بصوره وروابطه */

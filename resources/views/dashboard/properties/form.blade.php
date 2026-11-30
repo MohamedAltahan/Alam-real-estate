@@ -310,6 +310,17 @@
                     <label class="{{ $labelCls }}">معرض الصور (بلا حد)</label>
                     <x-cms.dropzone label="" name="gallery" multiple :media="$property->exists ? $property->getMedia('gallery') : []" />
                 </div>
+                {{-- العلامة المائية لهذا العقار (تظهر والعلامة مفعّلة من «واتر مارك») — الأصل يبقى بلا علامة فيمكن التراجع --}}
+                @if (\App\Support\Watermark::active())
+                    <div class="sm:col-span-2 rounded-field border border-gray-100 bg-gray-50/60 px-4 py-3">
+                        <input type="hidden" name="watermark" value="0">
+                        <label class="flex items-center gap-2 text-sm font-medium text-gray-700 cursor-pointer">
+                            <input type="checkbox" name="watermark" value="1" @checked(old('watermark', $property->watermark ?? true))>
+                            تطبيق العلامة المائية على صور هذا العقار
+                        </label>
+                        <p class="mt-1 text-xs text-gray-400">على الصورة الرئيسية والمعرض. تغييرها لعقار محفوظ يعيد معالجة صوره الحالية عند الحفظ (ثوانٍ قليلة).</p>
+                    </div>
+                @endif
                 <div class="sm:col-span-2">
                     <label class="{{ $labelCls }}">رابط فيديو يوتيوب</label>
                     <input name="video_url" type="url" value="{{ old('video_url', $property->video_url) }}" dir="ltr" placeholder="https://www.youtube.com/watch?v=..." class="{{ $inputCls }}">

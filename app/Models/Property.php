@@ -37,7 +37,7 @@ class Property extends Model implements HasMedia
         'block', 'street', 'building', 'latitude', 'longitude',
         'video_url', 'is_featured', 'rating', 'reviews_count',
         'city_id', 'map_url', 'building_name', 'owner_commission_rate',
-        'is_furnished', 'guard_name', 'guard_phone_code', 'guard_phone',
+        'is_furnished', 'guard_name', 'guard_phone_code', 'guard_phone', 'watermark',
     ];
 
     /** صفات تعني «حارس العقار» في أرقام الزيارات الميدانية */
@@ -61,6 +61,7 @@ class Property extends Model implements HasMedia
         'views_count' => 'integer',
         'is_featured' => 'boolean',
         'is_furnished' => 'boolean',
+        'watermark' => 'boolean',
         'owner_commission_rate' => 'decimal:2',
         // تاريخ البيع الفعلي — يضبطه PropertyObserver عند الانتقال إلى «مباع» (ليس fillable)
         'sold_at' => 'datetime',
@@ -170,10 +171,25 @@ class Property extends Model implements HasMedia
         return Video::youtubeId($this->video_url);
     }
 
-    /** العلامة المائية على الغلاف والمعرض فقط — تُدار من تبويب «واتر مارك» */
+    /**
+     * تحويلات الصور تُسجَّل على العقار نفسه (لا نسخة فارغة) ليُقرأ اختياره للعلامة المائية.
+     * الصور تحمل عقارها عبر chaperone — فلا استعلام إضافي لكل رابط صورة في القوائم.
+     */
+    public bool $registerMediaConversionsUsingModelInstance = true;
+
+    public function media(): MorphMany
+    {
+        return $this->morphMany($this->getMediaModel(), 'model')->chaperone('model');
+    }
+
+    /**
+     * العلامة المائية على الغلاف والمعرض فقط — تُدار من تبويب «واتر مارك»،
+     * ولكل عقار اختياره «تطبيق العلامة المائية» (الافتراضي نعم).
+     */
     protected function shouldWatermark(?Media $media): bool
     {
-        return in_array($media?->collection_name, Watermark::COLLECTIONS, true);
+        return ($this->watermark ?? true) !== false
+            && in_array($media?->collection_name, Watermark::COLLECTIONS, true);
     }
 
     /** غلاف العقار (media library) */

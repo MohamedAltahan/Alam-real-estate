@@ -18,6 +18,7 @@ use App\Models\User;
 use App\Services\FieldOwnerService;
 use App\Services\PropertyService;
 use App\Support\PhoneCountries;
+use App\Support\Watermark;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -151,12 +152,24 @@ class PropertyController extends Controller
             unset($data['owner_id']);
             $responsibles = $property->responsibles()->pluck('property_owner_contacts.id')->map(fn ($id) => (int) $id)->all();
         }
+
+        // تغيّر «تطبيق العلامة المائية» ⇒ تُعاد صوره الحالية (الجديدة تُرفع بالاختيار الجديد أصلاً)
+        $watermarkBefore = (bool) ($property->watermark ?? true);
+        $existingImages = $property->media()->whereIn('collection_name', Watermark::COLLECTIONS)->pluck('id')->map(fn ($id) => (int) $id)->all();
+
         $this->properties->update($property, $data, $request->input('amenities', []), $responsibles);
         $this->syncImages($request, $property);
 
+        $message = 'تم تحديث العقار.';
+        if ($watermarkBefore !== (bool) $property->watermark && Watermark::active()) {
+            $failed = $this->properties->refreshWatermark($property, $existingImages);
+            $message = ($property->watermark ? 'تم تحديث العقار وإضافة العلامة المائية إلى صوره.' : 'تم تحديث العقار وإزالة العلامة المائية من صوره.')
+                .($failed ? ' (تعذّر تحديث '.$failed.' صورة)' : '');
+        }
+
         return redirect()
             ->route('dashboard.properties.show', $property)
-            ->with('success', 'تم تحديث العقار.');
+            ->with('success', $message);
     }
 
     public function destroy(Property $property): RedirectResponse
@@ -365,6 +378,7 @@ class PropertyController extends Controller
             'longitude' => ['nullable', 'numeric', 'between:-180,180'],
             'video_url' => ['nullable', 'url', 'max:255'],
             'is_featured' => ['nullable', 'boolean'],
+            'watermark' => ['nullable', 'boolean'],
             'cover' => Property::imageRules(),
             'gallery.*' => Property::imageRules(),
             'amenities' => ['array'],
@@ -430,6 +444,8 @@ class PropertyController extends Controller
             'guard_name' => $v['guard_name'] ?? null,
             'guard_phone_code' => $hasGuardPhone ? $v['guard_phone_code'] : null,
             'guard_phone' => $hasGuardPhone ? $v['guard_phone'] : null,
+            // الخانة تظهر فقط والعلامة مفعّلة عموماً — بغيابها لا نلمس القيمة المحفوظة
+            ...($request->has('watermark') ? ['watermark' => $request->boolean('watermark')] : []),
         ], array_map('intval', $v['responsibles'] ?? [])];
     }
 
