@@ -25,8 +25,10 @@
         'url' => $m->hasGeneratedConversion('web') ? $m->getUrl('web') : $m->getUrl(),
     ])->values();
 
-    // featured[image] → featured[image_removed][]
-    $remove = $removeName ?: preg_replace('/\]$/', '_removed][]', $name);
+    // featured[image] → featured[image_removed][]  ·  gallery → gallery_removed[]
+    $remove = $removeName ?: (str_ends_with($name, ']')
+        ? preg_replace('/\]$/', '_removed][]', $name)
+        : $name.'_removed[]');
     $fieldName = $multiple ? $name.'[]' : $name;
 
     $existingJs = $bindExisting ?: \Illuminate\Support\Js::from($items)->toHtml();
