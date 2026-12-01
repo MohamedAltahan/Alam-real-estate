@@ -9,6 +9,7 @@ use App\Support\PropertyFields;
 use App\Support\Watermark;
 use Carbon\Carbon;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Spatie\MediaLibrary\Conversions\FileManipulator;
@@ -33,22 +34,7 @@ class PropertyService
     {
         return Property::query()
             ->with(['area', 'city', 'category', 'unitType', 'status', 'agent', 'owner', 'channels'])
-            ->when($filters['search'] ?? null, function ($query, $search) {
-                // رقم مرجعي مطابق تماماً ⇒ هذا العقار وحده (بلا 112/212 لمن يكتب 12)
-                if (Property::where('reference_code', trim($search))->exists()) {
-                    $query->where('reference_code', trim($search));
-
-                    return;
-                }
-
-                $term = '%'.mb_strtolower(trim($search)).'%';
-
-                $query->where(function ($query) use ($term) {
-                    $query->whereRaw('LOWER(reference_code) LIKE ?', [$term])
-                        ->orWhereRaw('LOWER(title) LIKE ?', [$term])
-                        ->orWhereRaw('LOWER(building_name) LIKE ?', [$term]);
-                });
-            })
+            ->when(trim((string) ($filters['search'] ?? '')), fn ($query, $search) => $this->applySearch($query, $search))
             // نطاق السعر (الإيجار غالباً) — «0» قيمة صالحة فلا نعتمد على truthiness
             ->when(is_numeric($filters['price_from'] ?? null), fn ($q) => $q->where('price', '>=', (float) $filters['price_from']))
             ->when(is_numeric($filters['price_to'] ?? null), fn ($q) => $q->where('price', '<=', (float) $filters['price_to']))
@@ -175,16 +161,29 @@ class PropertyService
         return Property::onlyTrashed()
             ->when($user, fn ($q) => $q->manageableBy($user))
             ->with(['area', 'unitType', 'owner', 'status', 'deletedBy:id,name', 'media'])
-            ->when(trim((string) $search), function ($query, $search) {
-                $term = '%'.mb_strtolower($search).'%';
-
-                $query->where(fn ($q) => $q->whereRaw('LOWER(reference_code) LIKE ?', [$term])
-                    ->orWhereRaw('LOWER(title) LIKE ?', [$term])
-                    ->orWhereRaw('LOWER(building_name) LIKE ?', [$term]));
-            })
+            ->when(trim((string) $search), fn ($query, $search) => $this->applySearch($query, $search))
             ->latest('deleted_at')
             ->paginate($perPage)
             ->withQueryString();
+    }
+
+    /**
+     * أرقام فقط (أو رقم مرجعي موجود) ⇒ الرقم المرجعي بالضبط: 13 تُظهر عقار 13 وحده
+     * ولا شيء إن لم يوجد (بلا 113/130). غير ذلك ⇒ جزء من الاسم أو المبنى.
+     */
+    private function applySearch(Builder $query, string $search): void
+    {
+        if (ctype_digit($search) || Property::withTrashed()->where('reference_code', $search)->exists()) {
+            $query->where('reference_code', $search);
+
+            return;
+        }
+
+        $term = '%'.mb_strtolower($search).'%';
+
+        $query->where(fn ($q) => $q->whereRaw('LOWER(reference_code) LIKE ?', [$term])
+            ->orWhereRaw('LOWER(title) LIKE ?', [$term])
+            ->orWhereRaw('LOWER(building_name) LIKE ?', [$term]));
     }
 
     /** تغيير الحالة من الجدول — PropertyObserver يضبط/يمسح sold_at */

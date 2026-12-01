@@ -117,8 +117,10 @@ class SiteController extends Controller
     /** قائمة العقارات مع الفلاتر */
     public function properties(Request $request): View
     {
-        // رقم مرجعي مطابق تماماً ⇒ هذا العقار وحده (بدون 212/215 لمن يبحث عن 12)
-        $exactRef = $this->exactReference((string) $request->q);
+        $search = trim((string) $request->q);
+        $exactRef = $this->exactReference($search);
+        // أرقام فقط = رقم مرجعي ⇒ العقار المطابق تماماً وحده، ولا نتائج إن لم يوجد (بلا 113/130 لمن يكتب 13)
+        $refSearch = $exactRef ?? (ctype_digit($search) ? $search : null);
         // من بحث الرئيسية: الرقم يحدّد عقاراً واحداً ولو خالف تبويباته وقوائمه فتُسقَط.
         // أما فلاتر صفحة العقارات فيختارها الزائر بنفسه، فتبقى وتُطبَّق مع الرقم
         if ($exactRef !== null && $request->boolean('home')) {
@@ -129,7 +131,7 @@ class SiteController extends Controller
 
         $properties = Property::query()
             ->with(['area', 'agent', 'status', 'unitType', 'media'])
-            ->when($exactRef !== null, fn ($q) => $q->where('reference_code', $exactRef))
+            ->when($refSearch !== null, fn ($q) => $q->where('reference_code', $refSearch))
             ->when($request->category, fn ($q, $v) => $q->where('category_id', $v))
             ->when($request->unit_type, fn ($q, $v) => $q->where('unit_type_id', $v))
             ->when($request->city, fn ($q, $v) => $q->where('city_id', (int) $v))
@@ -138,8 +140,8 @@ class SiteController extends Controller
             ->when($request->purpose, fn ($q, $v) => $q->where('purpose', $v))
             // روابط قديمة بالرقم المرجعي بالضبط
             ->when($request->reference, fn ($q, $v) => $q->where('reference_code', $v))
-            // البحث الحر: جزء من الرقم المرجعي أو اسم العقار أو اسم المبنى
-            ->when($exactRef === null ? trim((string) $request->q) : null, function ($q, $v) {
+            // البحث الحر (نص): جزء من اسم العقار أو اسم المبنى
+            ->when($refSearch === null && $search !== '' ? $search : null, function ($q, $v) {
                 $term = '%'.mb_strtolower($v).'%';
 
                 $q->where(fn ($w) => $w->whereRaw('LOWER(reference_code) LIKE ?', [$term])

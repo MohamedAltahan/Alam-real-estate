@@ -52,7 +52,7 @@ class PropertySearchTest extends TestCase
             ->assertDontSee('شقة مفروشة في السالمية');
     }
 
-    public function test_exact_reference_shows_only_that_property(): void
+    public function test_numeric_search_matches_the_reference_exactly(): void
     {
         // «31» رقم عقار موجود ⇒ يظهر وحده، بلا 131
         $this->get(route('site.properties', ['q' => '31']))
@@ -61,11 +61,12 @@ class PropertySearchTest extends TestCase
             ->assertDontSee('شقة الرقم الأطول')
             ->assertDontSee('شقة مفروشة في السالمية');
 
-        // جزء من رقم لا يطابق عقاراً بعينه ⇒ بحث جزئي كالمعتاد
+        // «13» ليس رقم عقار ⇒ لا نتائج (لا 131 ولا غيره)
         $this->get(route('site.properties', ['q' => '13']))
             ->assertOk()
-            ->assertSee('شقة الرقم الأطول')
-            ->assertDontSee('شقة الرقم المطابق');
+            ->assertDontSee('شقة الرقم الأطول')
+            ->assertDontSee('شقة الرقم المطابق')
+            ->assertDontSee('شقة مفروشة في السالمية');
     }
 
     public function test_exact_reference_ignores_the_category_tab_of_the_home_search(): void
@@ -85,7 +86,7 @@ class PropertySearchTest extends TestCase
         $commercial = \App\Models\PropertyCategory::create(['name' => ['ar' => 'تجاري', 'en' => 'Commercial'], 'key' => 'commercial', 'is_active' => true]);
         Property::where('reference_code', '31')->update(['category_id' => $commercial->id]);
 
-        // الاختيار يبقى معلَّماً ويُطبَّق مع الرقم
+        // الاختيار يبقى معلَّماً ويُطبَّق مع الرقم (131 بلا تصنيف فلا يظهر)
         $this->get(route('site.properties', ['q' => '31', 'category' => $commercial->id]))
             ->assertOk()
             ->assertSee('شقة الرقم المطابق')

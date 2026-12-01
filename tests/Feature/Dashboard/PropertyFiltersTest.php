@@ -37,6 +37,23 @@ class PropertyFiltersTest extends TestCase
             ->assertDontSee('701');
     }
 
+    public function test_numeric_search_matches_the_reference_exactly(): void
+    {
+        $user = $this->propertyViewer();
+        [$firstArea, $secondArea, $apartment, $villa, $status] = $this->lookups();
+
+        $this->property('31', 'عقار الرقم المطابق', $firstArea, $apartment, $status);
+        $this->property('131', 'عقار الرقم الأطول', $secondArea, $villa, $status);
+
+        // «31» موجود ⇒ يظهر وحده بلا 131
+        $this->actingAs($user)->get(route('dashboard.properties.index', ['search' => '31']))
+            ->assertOk()->assertSee('عقار الرقم المطابق')->assertDontSee('عقار الرقم الأطول');
+
+        // «13» غير موجود ⇒ لا نتائج
+        $this->actingAs($user)->get(route('dashboard.properties.index', ['search' => '13']))
+            ->assertOk()->assertDontSee('عقار الرقم المطابق')->assertDontSee('عقار الرقم الأطول');
+    }
+
     public function test_properties_can_be_filtered_by_area_and_unit_type(): void
     {
         $user = $this->propertyViewer();
