@@ -45,6 +45,8 @@ withAlpine((Alpine) => {
         pollUrl: opts.pollUrl ?? '',
         // حالة واتساب المكتب (الأيقونة بجوار الجرس) — تأتي مع كل استطلاع
         wa: opts.wa ?? { tone: 'muted', label: '', phone: null, connected: false },
+        icons: opts.icons ?? {},
+        tones: opts.tones ?? {},
         timer: null,
         toasts: [],
 
@@ -96,7 +98,10 @@ withAlpine((Alpine) => {
             }
         },
 
-        /** إضافة الإشعارات المخزّنة الجديدة إلى القائمة وتحديث نقطة «غير مقروء» */
+        /**
+         * إضافة الإشعارات المخزّنة الجديدة إلى القائمة في مكانها الزمني (الأحدث أولاً)
+         * وتحديث نقطة «غير مقروء». الأقدم من كل المعروض لا يُضاف: السيرفر قصّه بحدّ القائمة.
+         */
         merge(items) {
             const list = this.$refs.list;
             const template = this.$refs.itemTemplate;
@@ -104,15 +109,25 @@ withAlpine((Alpine) => {
                 return;
             }
 
-            items.slice().reverse().forEach((item) => {
+            items.forEach((item) => {
                 let el = list.querySelector(`[data-notification-id="${item.id}"]`);
 
                 if (! el) {
+                    const at = Date.parse(item.at);
+                    const rows = [...list.querySelectorAll('[data-at]')];
+                    const before = rows.find((row) => Date.parse(row.dataset.at) < at);
+
+                    if (rows.length && ! before) {
+                        return;
+                    }
+
                     el = template.content.firstElementChild.cloneNode(true);
                     el.dataset.notificationId = item.id;
+                    el.dataset.at = item.at;
                     el.href = item.url;
+                    this.paintIcon(el, item);
                     list.querySelector('[data-empty]')?.remove();
-                    list.prepend(el);
+                    list.insertBefore(el, before ?? null);
                 }
 
                 // النص والوقت يُحدَّثان في كل استطلاع حتى لا يتجمّد «بعد 30 دقيقة»
@@ -122,7 +137,25 @@ withAlpine((Alpine) => {
             });
         },
 
-        /** التنبيهات المنبثقة = تذكيرات المعاينات غير المفتوحة والتي لم يُغلقها المستخدم */
+        /** أيقونة ولون الإشعار حسب نوعه (مهمة ✓، معاينة 📅…) كما يرسمها السيرفر */
+        paintIcon(el, item) {
+            const badge = el.querySelector('[data-icon]');
+            const tones = this.tones ?? {};
+            const icon = (this.icons ?? {})[item.icon];
+
+            if (! badge) {
+                return;
+            }
+
+            badge.classList.remove(...Object.values(tones).join(' ').split(' ').filter(Boolean));
+            badge.classList.add(...(tones[item.tone] ?? tones.primary ?? '').split(' ').filter(Boolean));
+
+            if (icon) {
+                badge.querySelector('svg').innerHTML = icon;
+            }
+        },
+
+        /** التنبيهات المنبثقة =تذكيرات المعاينات غير المفتوحة والتي لم يُغلقها المستخدم */
         syncToasts(items) {
             const pending = items.filter((item) => item.kind === 'viewing' && ! item.read);
             const dismissed = readSet(DISMISSED_KEY);

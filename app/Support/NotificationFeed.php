@@ -28,12 +28,10 @@ class NotificationFeed
 
         $soldId = PropertyStatus::where('key', 'sold')->value('id');
 
-        // إشعارات المستخدم المخزّنة (تذكيرات المعاينات) — غير المقروءة أولاً
+        // إشعارات المستخدم المخزّنة (تذكيرات المعاينات، المهام…)
         $stored = $user
             ? $user->notifications()->latest()->take($limit)->get()
                 ->map(fn (DatabaseNotification $n) => self::databaseItem($n))
-                ->sortBy(fn (array $item) => $item['unread'] ? 0 : 1)
-                ->values()
             : collect();
 
         $requests = self::canView($user, 'contact_requests.view') && self::enabled($user, 'contact_requests', true)
@@ -87,13 +85,12 @@ class NotificationFeed
 
         $followUps = self::followUpSummary($user);
 
-        $feed = $requests->concat($properties)->concat($clients)->concat($followUps)
+        // كل العناصر معاً من الأحدث للأقدم (المقروء وغير المقروء في مكانه الزمني)
+        return $stored->concat($requests)->concat($properties)->concat($clients)->concat($followUps)
             ->filter(fn ($i) => $i['at'] !== null)
-            ->sortByDesc('at')
+            ->sortByDesc(fn ($i) => $i['at']->getTimestamp())
+            ->take($limit)
             ->values();
-
-        // الإشعارات المخزّنة أولاً (غير المقروءة في المقدمة) ثم بقية العناصر بالأحدث
-        return $stored->concat($feed)->take($limit)->values();
     }
 
     /** تحويل إشعار مخزّن (جدول notifications) إلى عنصر قائمة */

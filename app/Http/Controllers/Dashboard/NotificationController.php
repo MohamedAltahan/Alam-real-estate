@@ -45,6 +45,8 @@ class NotificationController extends Controller
                 return [
                     'id' => $item['id'],
                     'kind' => $item['kind'],
+                    'icon' => $item['icon'],
+                    'tone' => $item['tone'],
                     'title' => $item['title'],
                     'url' => $item['url'],
                     'at' => $item['at']?->toIso8601String(),

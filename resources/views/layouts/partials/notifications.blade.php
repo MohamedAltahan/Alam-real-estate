@@ -13,7 +13,7 @@
 @endphp
 
 <div class="relative flex items-center gap-2"
-     x-data="notificationBell({ pollUrl: @js(route('dashboard.notifications.poll')), unread: {{ (int) $feedUnread }}, repeat: @js($me->viewingRepeatBeep()), wa: @js($wa) })"
+     x-data="notificationBell({ pollUrl: @js(route('dashboard.notifications.poll')), unread: {{ (int) $feedUnread }}, repeat: @js($me->viewingRepeatBeep()), wa: @js($wa), icons: @js(\Illuminate\Support\Arr::only($bellIcons, ['calendar', 'check', 'bell'])), tones: @js($feedTone) })"
      @keydown.escape.window="open = false">
     {{-- حالة واتساب المكتب: أخضر متصل · أحمر غير متصل · برتقالي بانتظار الربط · رمادي غير مُعدّ — تُحدَّث مع الاستطلاع كل دقيقة --}}
     {{-- بلا صلاحية: وسم <a> بلا href — يظهر ولا يُفتح --}}
@@ -60,7 +60,7 @@
         {{-- العناصر --}}
         <div class="max-h-[380px] overflow-y-auto" x-ref="list">
             @forelse ($feedItems as $n)
-                <a href="{{ $n['url'] }}" @if (! empty($n['id'])) data-notification-id="{{ $n['id'] }}" @endif
+                <a href="{{ $n['url'] }}" @if (! empty($n['id'])) data-notification-id="{{ $n['id'] }}" @endif data-at="{{ $n['at']->toIso8601String() }}"
                    class="flex items-center gap-3 px-4 py-3 border-b border-gray-50 hover:bg-gray-50/70 transition">
                     <span class="grid place-items-center w-9 h-9 shrink-0 rounded-full {{ $feedTone[$n['tone']] ?? $feedTone['primary'] }}">
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"
@@ -77,10 +77,10 @@
             @endforelse
         </div>
 
-        {{-- قالب إشعار معاينة يُضاف من الاستطلاع --}}
+        {{-- قالب إشعار مخزّن يُضاف من الاستطلاع (الأيقونة واللون حسب نوعه) --}}
         <template x-ref="itemTemplate">
             <a href="#" class="flex items-center gap-3 px-4 py-3 border-b border-gray-50 hover:bg-gray-50/70 transition">
-                <span class="grid place-items-center w-9 h-9 shrink-0 rounded-full {{ $feedTone['accent'] }}">
+                <span data-icon class="grid place-items-center w-9 h-9 shrink-0 rounded-full {{ $feedTone['accent'] }}">
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">{!! $bellIcons['calendar'] !!}</svg>
                 </span>
                 <span class="min-w-0 flex-1 leading-snug">
