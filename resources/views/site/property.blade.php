@@ -193,7 +193,7 @@
 
                     {{-- عدد عقارات مندوب المبيعات فقط (بلا عملاء/سنوات) في المنتصف --}}
                     <div class="rounded-xl bg-gray-50 py-3 text-center mb-5">
-                        <p class="text-lg font-bold text-ink tabular-nums">{{ $agent->properties()->count() }}</p>
+                        <p class="text-lg font-bold text-ink tabular-nums">{{ $agent->properties()->onSite()->count() }}</p>
                         <p class="text-[11px] text-gray-400 mt-0.5">{{ $t('عقار', 'listings') }}</p>
                     </div>
 

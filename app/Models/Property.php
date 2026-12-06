@@ -290,6 +290,17 @@ class Property extends Model implements HasMedia
 
     // ===== Scopes =====
 
+    /** ما يظهر على الموقع العام: كل العقارات عدا «قيد التدقيق» (تنتظر موافقة من يملك تغيير الحالة) */
+    public function scopeOnSite($query)
+    {
+        return $query->whereDoesntHave('status', fn ($s) => $s->where('key', PropertyStatus::KEY_REVIEW));
+    }
+
+    public function isOnSite(): bool
+    {
+        return $this->status?->key !== PropertyStatus::KEY_REVIEW;
+    }
+
     public function scopeFeatured($query)
     {
         return $query->where('is_featured', true);

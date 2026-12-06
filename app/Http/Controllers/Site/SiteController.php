@@ -58,7 +58,7 @@ class SiteController extends Controller
             'searchCategories' => PropertyCategory::where('is_active', true)->orderBy('sort_order')->get(),
             'videoProperties' => $this->homeVideos($c['videos'] ?? []),
             // خيار «للبيع» في البحث لا يظهر إلا عند وجود عقار للبيع
-            'hasSale' => Property::where('purpose', 'sale')->exists(),
+            'hasSale' => Property::onSite()->where('purpose', 'sale')->exists(),
         ]);
     }
 
@@ -71,7 +71,7 @@ class SiteController extends Controller
         $ids = collect($section['items'] ?? [])->map(fn ($v) => (int) $v)->filter();
 
         if ($ids->isNotEmpty()) {
-            $picked = Property::withVideo()->whereIn('id', $ids)->get();
+            $picked = Property::onSite()->withVideo()->whereIn('id', $ids)->get();
 
             // نحافظ على ترتيب المحرّر ونتخطّى ما لم يعد صالحاً
             $ordered = $ids->map(fn ($id) => $picked->firstWhere('id', $id))->filter()->values();
@@ -81,13 +81,13 @@ class SiteController extends Controller
             }
         }
 
-        return Property::withVideo()->latest()->take(8)->get();
+        return Property::onSite()->withVideo()->latest()->take(8)->get();
     }
 
     /** العقارات المعلَّم عليها «عقار مميّز» من لوحة التحكم — الأحدث أولاً */
     private function homeFeatured(): Collection
     {
-        return Property::featured()
+        return Property::onSite()->featured()
             ->with(['area', 'agent', 'status', 'media'])
             ->latest()->take(12)->get();
     }
@@ -104,7 +104,7 @@ class SiteController extends Controller
 
         $cities = City::where('is_active', true)
             ->whereIn('id', $items->map(fn ($it) => (int) $it['city_id']))
-            ->withCount('properties')
+            ->withCount(['properties' => fn ($q) => $q->onSite()])
             ->get()
             ->keyBy('id');
 
@@ -129,7 +129,7 @@ class SiteController extends Controller
             }
         }
 
-        $properties = Property::query()
+        $properties = Property::onSite()
             ->with(['area', 'agent', 'status', 'unitType', 'media'])
             ->when($refSearch !== null, fn ($q) => $q->where('reference_code', $refSearch))
             ->when($request->category, fn ($q, $v) => $q->where('category_id', $v))
@@ -160,7 +160,7 @@ class SiteController extends Controller
         $filters = $request->only('q', 'category', 'unit_type', 'city', 'area', 'bedrooms', 'purpose', 'reference', 'price', 'size');
         $autoSelected = false;
         if ($exactRef !== null && ! $request->filled('category') && ! $request->filled('unit_type')
-            && $match = Property::where('reference_code', $exactRef)->first()) {
+            && $match = Property::onSite()->where('reference_code', $exactRef)->first()) {
             $filters['category'] = $match->category_id;
             $filters['unit_type'] = $match->unit_type_id;
             $autoSelected = true;
@@ -190,7 +190,7 @@ class SiteController extends Controller
     {
         $q = trim($q);
 
-        return $q !== '' && Property::where('reference_code', $q)->exists() ? $q : null;
+        return $q !== '' && Property::onSite()->where('reference_code', $q)->exists() ? $q : null;
     }
 
     /** نطاق بصيغة «من-إلى» أو «من+» (السعر، المساحة) */
@@ -207,18 +207,21 @@ class SiteController extends Controller
     /** تفاصيل عقار */
     public function property(Request $request, Property $property): View
     {
+        // «قيد التدقيق» لم يُعتمد بعد ⇒ غير موجود للزوّار ولو عرفوا رابطه
+        abort_unless($property->isOnSite(), 404);
+
         PropertyViews::record($request, $property);
 
         $property->load(['area', 'agent', 'owner', 'status', 'unitType', 'category', 'amenities', 'media', 'reviews.createdBy']);
 
-        $similar = Property::with(['area', 'agent', 'status', 'media'])
+        $similar = Property::onSite()->with(['area', 'agent', 'status', 'media'])
             ->where('id', '!=', $property->id)
             ->where(fn ($q) => $q->where('area_id', $property->area_id)->orWhere('unit_type_id', $property->unit_type_id))
             ->latest()->take(8)->get();
 
         // لا يوجد شبيه بنفس المنطقة/النوع ⇒ اعرض أحدث العقارات الأخرى بدل قسم فارغ
         if ($similar->isEmpty()) {
-            $similar = Property::with(['area', 'agent', 'status', 'media'])
+            $similar = Property::onSite()->with(['area', 'agent', 'status', 'media'])
                 ->where('id', '!=', $property->id)
                 ->latest()->take(8)->get();
         }
@@ -231,7 +234,7 @@ class SiteController extends Controller
     {
         abort_unless($agent->is_agent && $agent->status === 'active', 404);
 
-        $properties = $agent->properties()
+        $properties = $agent->properties()->onSite()
             ->with(['area', 'agent', 'status', 'media'])
             ->latest()->paginate(6);
 
@@ -241,7 +244,7 @@ class SiteController extends Controller
             'agent' => $agent,
             'properties' => $properties,
             'reviews' => $reviews,
-            'listingsCount' => $agent->properties()->count(),
+            'listingsCount' => $agent->properties()->onSite()->count(),
         ]);
     }
 
@@ -251,7 +254,7 @@ class SiteController extends Controller
         return view('site.about', [
             'c' => $this->pageSections('about'),
             'agents' => User::where('is_agent', true)->where('status', 'active')
-                ->withCount(['properties', 'clients'])
+                ->withCount(['properties' => fn ($q) => $q->onSite(), 'clients'])
                 ->orderBy('name')->get(),
             'testimonials' => Testimonial::where('is_active', true)->orderBy('sort_order')->get(),
         ]);
