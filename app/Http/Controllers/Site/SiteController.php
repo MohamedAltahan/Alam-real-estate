@@ -207,7 +207,7 @@ class SiteController extends Controller
     /** تفاصيل عقار */
     public function property(Request $request, Property $property): View
     {
-        // «قيد التدقيق» لم يُعتمد بعد ⇒ غير موجود للزوّار ولو عرفوا رابطه
+        // «قيد التدقيق» و«قيد الإنتظار» غير منشورين ⇒ غير موجودين للزوّار ولو عرفوا الرابط
         abort_unless($property->isOnSite(), 404);
 
         PropertyViews::record($request, $property);

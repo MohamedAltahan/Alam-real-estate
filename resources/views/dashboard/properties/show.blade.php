@@ -20,7 +20,7 @@
         {{-- العقار المحذوف لا يُعرض على الموقع ولا يُعدَّل حتى يُسترجع --}}
         @unless ($property->trashed())
             <div class="flex items-center gap-2">
-                {{-- صفحة العقار على الموقع في تبويب جديد (زيارة الموظف لا تُحسب مشاهدة) — «قيد التدقيق» غير منشور بعد --}}
+                {{-- صفحة العقار على الموقع في تبويب جديد (زيارة الموظف لا تُحسب مشاهدة) — «قيد التدقيق» و«قيد الإنتظار» غير منشورين --}}
                 @if ($property->isOnSite())
                     <a href="{{ route('site.property', $property) }}" target="_blank" rel="noopener" class="inline-flex items-center gap-1.5 rounded-full border border-gray-200 hover:bg-gray-50 text-sm text-gray-700 px-3 py-2">
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg> عرض على الموقع
