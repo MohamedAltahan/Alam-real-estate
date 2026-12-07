@@ -137,7 +137,7 @@
                 <div class="flex items-center flex-wrap gap-x-8 gap-y-3 mt-5 pt-5 border-t border-gray-100 text-sm">
                     <span class="{{ $spec }}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 9V6a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v3"/><path d="M2 11v5a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-5a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2z"/><path d="M4 18v2M20 18v2"/></svg>{{ $p->bedrooms ?? 0 }} {{ $t('غرفة نوم', 'beds') }}</span>
                     <span class="{{ $spec }}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 12h16a1 1 0 0 1 1 1v3a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4v-3a1 1 0 0 1 1-1z"/><path d="M6 12V5a2 2 0 0 1 2-2 2 2 0 0 1 2 2"/></svg>{{ $p->bathrooms ?? 0 }} {{ $t('حمام', 'baths') }}</span>
-                    <span class="{{ $spec }}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>{{ $p->area_size ? rtrim(rtrim(number_format($p->area_size, 0), '0'), '.') : 0 }} {{ $t('م²', 'm²') }}</span>
+                    <span class="{{ $spec }}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>{{ $p->area_size ? rtrim(rtrim(number_format($p->area_size, 2), '0'), '.') : 0 }} {{ $t('م²', 'm²') }}</span>
                 </div>
             </div>
 
